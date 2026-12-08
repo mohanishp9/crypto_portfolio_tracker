@@ -8,6 +8,7 @@ import portfolioRoutes from "./routes/portfolio.routes";
 import marketRoutes from "./routes/market.routes";
 import watchlistRoutes from "./routes/watchlist.routes";
 import alertsRoutes from "./routes/alerts.routes";
+import notificationsRoutes from "./routes/notifications.routes";
 import swaggerUi from "swagger-ui-express";
 import YAML from "yamljs";
 import path from "path";
@@ -50,6 +51,7 @@ app.use('/api/portfolio', portfolioRoutes);
 app.use('/api/market', marketRoutes);
 app.use('/api/watchlist', watchlistRoutes);
 app.use('/api/alerts', alertsRoutes);
+app.use('/api/notifications', notificationsRoutes);
 
 app.use((_req: Request, res: Response) => {
     res.status(404).json({ success: false, message: 'Route not found' });

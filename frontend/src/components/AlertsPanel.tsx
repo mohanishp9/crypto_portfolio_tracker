@@ -5,9 +5,11 @@ import {
 } from "../services/portfolioApi";
 import { AlertSkeleton } from "./common/Skeleton";
 import { Bell, BellOff, Trash2, TrendingUp, TrendingDown, Target } from "lucide-react";
+import { useCurrency } from "../context/CurrencyContext";
 
 const AlertsPanel = () => {
     const { data, isLoading } = useGetAlertsQuery();
+    const { formatMoney } = useCurrency();
     const [deleteAlert] = useDeleteAlertMutation();
     const [updateAlert] = useUpdateAlertMutation();
 
@@ -49,11 +51,11 @@ const AlertsPanel = () => {
                                             {alert.direction}
                                         </span>
                                         <span className="text-text-secondary font-medium">
-                                            ${alert.targetPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                                            {formatMoney(alert.targetPrice)}
                                         </span>
                                         <span className="text-zinc-600">|</span>
                                         <span className="text-text-tertiary">
-                                            now ${alert.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                                            now {formatMoney(alert.currentPrice)}
                                         </span>
                                     </div>
                                 </div>

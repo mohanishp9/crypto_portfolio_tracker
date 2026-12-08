@@ -10,6 +10,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import AuthLoader from './components/AuthLoader';
 import TermsOfService from './pages/TermsOfService';
 import PrivacyPolicy from './pages/PrivacyPolicy';
+import CommandPalette from './components/CommandPalette';
 
 
 import { Toaster } from 'react-hot-toast';
@@ -18,6 +19,7 @@ function App() {
   return (
     <AuthLoader>
       <Toaster position="top-right" toastOptions={{ style: { background: '#18181b', color: '#fafafa', border: '1px solid #27272a' } }} />
+      <CommandPalette />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/register" element={<Register />} />

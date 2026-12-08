@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import useDebounce from "../hooks/useDebounce";
 import { useGetCurrentUserQuery, useLogoutMutation } from "../services/authApi";
 import type { RootState } from "../app/store";
@@ -51,7 +51,28 @@ const Dashboard = () => {
   const [logoutMutation, { isLoading: isLoggingOut }] = useLogoutMutation();
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const [selectedCoinId, setSelectedCoinId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedCoinId, setSelectedCoinId] = useState<string | null>(() => searchParams.get("coin"));
+
+  useEffect(() => {
+    const coinParam = searchParams.get("coin");
+    if (coinParam) {
+      setSelectedCoinId(coinParam);
+      searchParams.delete("coin");
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  useEffect(() => {
+    const onSelectCoinEvent = (e: Event) => {
+      const customEvent = e as CustomEvent<string>;
+      if (customEvent.detail) {
+        setSelectedCoinId(customEvent.detail);
+      }
+    };
+    window.addEventListener("cyphersight:select-coin", onSelectCoinEvent);
+    return () => window.removeEventListener("cyphersight:select-coin", onSelectCoinEvent);
+  }, []);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300);
@@ -249,7 +270,12 @@ const Dashboard = () => {
 
   return (
     <div className="min-h-screen">
-      <Navbar email={data?.user.email} handleLogout={handleLogout} isLoggingOut={isLoggingOut} />
+      <Navbar
+        email={data?.user.email}
+        handleLogout={handleLogout}
+        isLoggingOut={isLoggingOut}
+        onSelectCoin={setSelectedCoinId}
+      />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <Card elevation="raised" className="mb-8 p-6 sm:p-8">

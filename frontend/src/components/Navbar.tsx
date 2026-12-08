@@ -1,16 +1,27 @@
 import { useNavigate } from "react-router-dom";
-import { User, LayoutDashboard, Activity, Sun, Moon } from "lucide-react";
+import { User, LayoutDashboard, Activity, Sun, Moon, Eye, EyeOff, Search } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
+import { usePrivacy } from "../context/PrivacyContext";
+import { useCurrency, SUPPORTED_CURRENCIES, CURRENCY_META } from "../context/CurrencyContext";
+import type { SupportedCurrency } from "../types/portfolio.types";
+import NotificationBell from "./NotificationBell";
 
 interface NavbarProps {
     email?: string;
     handleLogout: () => void;
     isLoggingOut: boolean;
+    onSelectCoin?: (coinId: string) => void;
 }
 
-const Navbar = ({ email, handleLogout, isLoggingOut }: NavbarProps) => {
+const Navbar = ({ email, handleLogout, isLoggingOut, onSelectCoin }: NavbarProps) => {
     const navigate = useNavigate();
     const { theme, toggleTheme } = useTheme();
+    const { isPrivacyMode, togglePrivacy } = usePrivacy();
+    const { currency, setCurrency } = useCurrency();
+
+    const openCommandPalette = () => {
+        window.dispatchEvent(new CustomEvent("cyphersight:open-command-palette"));
+    };
 
     return (
         <nav className="sticky top-0 z-50 bg-surface-primary/95 border-b border-border-primary ">
@@ -30,13 +41,60 @@ const Navbar = ({ email, handleLogout, isLoggingOut }: NavbarProps) => {
                     </button>
 
                     {/* Right side */}
-                    <div className="flex items-center gap-4 sm:gap-6">
+                    <div className="flex items-center gap-2 sm:gap-4">
+                        {/* Command Palette Trigger */}
+                        <button
+                            type="button"
+                            onClick={openCommandPalette}
+                            title="Command Palette (Ctrl+K)"
+                            className="hidden md:flex items-center gap-2 px-2.5 py-1.5 bg-surface-secondary border border-border-primary hover:border-border-secondary rounded-sm text-xs text-text-tertiary hover:text-text-primary transition-colors"
+                        >
+                            <Search size={13} />
+                            <span>Quick jump</span>
+                            <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-surface-primary border border-border-primary rounded-sm text-text-tertiary">
+                                Ctrl K
+                            </kbd>
+                        </button>
+
                         {/* Email */}
-                        <span className="hidden sm:block text-xs text-text-secondary">
+                        <span className="hidden lg:block text-xs text-text-secondary">
                             {email}
                         </span>
 
-                        <div className="hidden sm:block w-px h-5 bg-border-primary" />
+                        <div className="hidden lg:block w-px h-5 bg-border-primary" />
+
+                        {/* Currency Switcher */}
+                        <select
+                            aria-label="Display Currency"
+                            title="Display Currency"
+                            value={currency}
+                            onChange={(e) => setCurrency(e.target.value as SupportedCurrency)}
+                            className="px-2 py-1.5 bg-surface-secondary border border-border-primary hover:border-border-secondary rounded-sm text-xs font-mono text-text-primary focus:outline-none focus:border-accent transition-colors cursor-pointer"
+                        >
+                            {SUPPORTED_CURRENCIES.map((code) => (
+                                <option key={code} value={code}>
+                                    {CURRENCY_META[code].symbol} {code}
+                                </option>
+                            ))}
+                        </select>
+
+                        {/* Privacy Mode Toggle */}
+                        <button
+                            type="button"
+                            onClick={togglePrivacy}
+                            title={isPrivacyMode ? "Show balances (H)" : "Hide balances (H)"}
+                            aria-label={isPrivacyMode ? "Show balances" : "Hide balances"}
+                            className={`p-2 rounded-sm transition-colors ${
+                                isPrivacyMode
+                                    ? "text-accent bg-accent-subtle border border-accent/20"
+                                    : "text-text-secondary hover:text-text-primary hover:bg-surface-tertiary"
+                            }`}
+                        >
+                            {isPrivacyMode ? <EyeOff size={18} strokeWidth={1.5} /> : <Eye size={18} strokeWidth={1.5} />}
+                        </button>
+
+                        {/* In-App Notifications */}
+                        <NotificationBell onSelectCoin={onSelectCoin} />
 
                         {/* Theme Toggle */}
                         <button
@@ -69,7 +127,7 @@ const Navbar = ({ email, handleLogout, isLoggingOut }: NavbarProps) => {
                         <button
                             onClick={handleLogout}
                             disabled={isLoggingOut}
-                            className="text-sm font-medium text-text-secondary hover:text-negative transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="text-sm font-medium text-text-secondary hover:text-negative transition-colors disabled:opacity-50 disabled:cursor-not-allowed ml-1"
                         >
                             {isLoggingOut ? "Signing out..." : "Sign out"}
                         </button>

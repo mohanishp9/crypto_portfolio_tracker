@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { useGetTopCoinsQuery } from "../services/portfolioApi";
 import type { TopCoin } from "../types/coin.types";
 import { useLivePrices } from "../context/LivePriceContext";
+import { useCurrency } from "../context/CurrencyContext";
 import { TopCoinSkeleton } from "./common/Skeleton";
 import { Activity } from "lucide-react";
 
 const TopCoinsList = ({ onSelectCoin }: { onSelectCoin: (coinId: string) => void }) => {
     const { data, isLoading, error } = useGetTopCoinsQuery();
     const { livePrices } = useLivePrices();
+    const { formatMoney } = useCurrency();
     const listRef = useRef<HTMLDivElement>(null);
     const [activeCoin, setActiveCoin] = useState<string | null>(null);
 
@@ -114,7 +116,7 @@ const TopCoinsList = ({ onSelectCoin }: { onSelectCoin: (coinId: string) => void
                                 </div>
                                 <div className="text-right shrink-0">
                                     <div className={`font-mono text-sm transition-colors duration-300 ${isActive ? 'text-text-primary font-medium' : 'text-text-secondary'}`}>
-                                        ${currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                                        {formatMoney(currentPrice)}
                                     </div>
                                     <div className={`font-mono text-xs mt-0.5 ${isUp ? 'text-positive' : 'text-negative'}`}>
                                         {isUp ? "+" : "-"}

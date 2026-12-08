@@ -209,3 +209,30 @@ export interface CoinChartResponse {
     stale: boolean;
     staleReason?: string;
 }
+
+export type SupportedCurrency = "USD" | "EUR" | "INR" | "GBP" | "BTC" | "ETH";
+
+export interface FxRatesResponse {
+    success: boolean;
+    base: "USD";
+    rates: Record<SupportedCurrency, number>;
+    lastUpdated: string;
+    stale: boolean;
+}
+
+export interface AppNotification {
+    _id: string;
+    type: "PRICE_ALERT" | "SYSTEM";
+    title: string;
+    message: string;
+    coinId?: string;
+    coinSymbol?: string;
+    isRead: boolean;
+    createdAt: string;
+}
+
+export interface NotificationsResponse {
+    success: boolean;
+    notifications: AppNotification[];
+    unreadCount: number;
+}

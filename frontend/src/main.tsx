@@ -8,6 +8,8 @@ import App from './App.tsx'
 import ToastContainer from './components/ToastContainer.tsx'
 import { LivePriceProvider } from './context/LivePriceContext.tsx'
 import { ThemeProvider } from './context/ThemeContext.tsx'
+import { PrivacyProvider } from './context/PrivacyContext.tsx'
+import { CurrencyProvider } from './context/CurrencyContext.tsx'
 import posthog from 'posthog-js'
 import { PostHogProvider } from 'posthog-js/react'
 
@@ -24,10 +26,14 @@ createRoot(document.getElementById('root')!).render(
       <ThemeProvider>
         <Provider store={store}>
           <BrowserRouter>
-            <LivePriceProvider>
-              <App />
-              <ToastContainer />
-            </LivePriceProvider>
+            <PrivacyProvider>
+              <CurrencyProvider>
+                <LivePriceProvider>
+                  <App />
+                  <ToastContainer />
+                </LivePriceProvider>
+              </CurrencyProvider>
+            </PrivacyProvider>
           </BrowserRouter>
         </Provider>
       </ThemeProvider>

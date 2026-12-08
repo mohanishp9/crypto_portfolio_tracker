@@ -1,4 +1,5 @@
 import PriceAlert from "../models/PriceAlert.model";
+import Notification from "../models/Notification.model";
 import { CoinPriceResponse } from "../types/coinsData.types";
 import { getCurrentPrice } from "./coinGecko.service";
 import { IUser } from "../types/user.types";
@@ -63,8 +64,25 @@ export const checkAndTriggerAllAlerts = async () => {
 
                 console.log(`[Alerts Worker] Alert triggered for ${alert.coinName} at $${currentPrice}. Target was $${alert.targetPrice} (${alert.direction}).`);
 
-                // 2. Queue Email Job (Background Task)
+                // 2. Persist in-app notification
                 const user = alert.user as any; // populated User object
+                if (user && user._id) {
+                    try {
+                        await Notification.create({
+                            user: user._id,
+                            type: "PRICE_ALERT",
+                            title: `${alert.coinName} (${alert.coinSymbol.toUpperCase()}) Alert`,
+                            message: `Crossed ${alert.direction.toLowerCase()} $${alert.targetPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })} (now $${currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })})`,
+                            coinId: alert.coinId,
+                            coinSymbol: alert.coinSymbol,
+                            alertId: alert._id,
+                        });
+                    } catch (notifErr) {
+                        console.error("[Alerts Worker] Failed to create notification:", notifErr);
+                    }
+                }
+
+                // 3. Queue Email Job (Background Task)
                 if (user && user.email) {
                     const userName = user.name || "CypherSight User";
                     

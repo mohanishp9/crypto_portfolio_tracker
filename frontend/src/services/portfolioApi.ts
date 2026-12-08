@@ -8,6 +8,8 @@ import type {
     AlertsResponse,
     CoinDetailResponse,
     CoinChartResponse,
+    FxRatesResponse,
+    NotificationsResponse,
     PortfolioMutationResponse,
     PortfolioStatsResponse,
     PortfolioAnalyticsResponse,
@@ -20,7 +22,7 @@ import type {
 export const portfolioApi = createApi({
     reducerPath: "portfolioApi",
     baseQuery: baseQueryWithReauth, // Automatically handles 401s and token rotation
-    tagTypes: ["Portfolio", "Watchlist", "Alerts", "Market"],
+    tagTypes: ["Portfolio", "Watchlist", "Alerts", "Market", "Notifications"],
     endpoints: (builder) => ({
         getTransactions: builder.query<TransactionsResponse, { page?: number; limit?: number; search?: string } | void>({
             query: (params) => {
@@ -155,6 +157,28 @@ export const portfolioApi = createApi({
             }),
             invalidatesTags: ["Portfolio"],
         }),
+        getFxRates: builder.query<FxRatesResponse, void>({
+            query: () => "/market/rates",
+            providesTags: ["Market"],
+        }),
+        getNotifications: builder.query<NotificationsResponse, void>({
+            query: () => "/notifications",
+            providesTags: ["Notifications"],
+        }),
+        markNotificationRead: builder.mutation<{ success: boolean }, string>({
+            query: (id) => ({
+                url: `/notifications/${id}/read`,
+                method: "PATCH",
+            }),
+            invalidatesTags: ["Notifications"],
+        }),
+        markAllNotificationsRead: builder.mutation<{ success: boolean }, void>({
+            query: () => ({
+                url: "/notifications/read-all",
+                method: "PATCH",
+            }),
+            invalidatesTags: ["Notifications"],
+        }),
     }),
 });
 
@@ -170,12 +194,17 @@ export const {
     useGetAlertsQuery,
     useGetCoinDetailQuery,
     useGetCoinChartQuery,
+    useGetFxRatesQuery,
+    useGetNotificationsQuery,
     useGetPortfolioStatsQuery,
     useGetPortfolioAnalyticsQuery,
     useGetTopCoinsQuery,
     useGetTransactionsQuery,
     useGetWatchlistQuery,
     useImportTransactionsMutation,
+    useLazySearchCoinsQuery,
+    useMarkAllNotificationsReadMutation,
+    useMarkNotificationReadMutation,
     useSearchCoinsQuery,
     useUpdateAlertMutation,
     useUpdateTransactionMutation,

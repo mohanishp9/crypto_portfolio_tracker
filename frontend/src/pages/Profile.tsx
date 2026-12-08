@@ -18,6 +18,8 @@ import { User, Wallet, Hash, ActivitySquare, Shield, Key, AlertTriangle, CheckCi
 import toast from "react-hot-toast";
 import useDebounce from "../hooks/useDebounce";
 import { usePostHog } from 'posthog-js/react';
+import { useCurrency } from "../context/CurrencyContext";
+import { usePrivacy } from "../context/PrivacyContext";
 
 const Profile = () => {
     const { data: userData, isLoading: userLoading, error: userError } = useGetCurrentUserQuery();
@@ -26,6 +28,8 @@ const Profile = () => {
     const posthog = usePostHog();
     const dispatch = useDispatch();
     const navigate = useNavigate();
+    const { formatMoney } = useCurrency();
+    const { maskValue } = usePrivacy();
 
     const [activeTab, setActiveTab] = useState<'profile' | 'settings'>('profile');
 
@@ -197,6 +201,7 @@ const Profile = () => {
                 email={userData?.user.email}
                 handleLogout={handleLogout}
                 isLoggingOut={isLoggingOut}
+                onSelectCoin={(coinId) => navigate(`/dashboard?coin=${coinId}`)}
             />
 
             <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -274,14 +279,14 @@ const Profile = () => {
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="p-4 bg-surface-primary rounded-sm border border-border-primary/50">
                                     <p className="text-xs font-medium text-text-tertiary mb-2">Total Value</p>
-                                    <p className="text-lg font-semibold text-text-primary">
-                                        ${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    <p className="text-lg font-semibold font-mono text-text-primary">
+                                        {maskValue(formatMoney(totalValue))}
                                     </p>
                                 </div>
                                 <div className="p-4 bg-surface-primary rounded-sm border border-border-primary/50">
                                     <p className="text-xs font-medium text-text-tertiary mb-2">P/L</p>
-                                    <p className={`text-lg font-semibold ${isProfit ? 'text-positive' : 'text-negative'}`}>
-                                        {isProfit ? '+' : ''}{(statsData?.profitLoss || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    <p className={`text-lg font-semibold font-mono ${isProfit ? 'text-positive' : 'text-negative'}`}>
+                                        {maskValue(formatMoney(statsData?.profitLoss || 0, { signed: true }))}
                                     </p>
                                 </div>
                                 <div className="p-4 bg-surface-primary rounded-sm border border-border-primary/50">
