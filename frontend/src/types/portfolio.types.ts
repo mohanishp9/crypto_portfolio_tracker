@@ -183,10 +183,38 @@ export interface CoinDetail {
     homepage?: string;
     currentPrice: number;
     priceChange24h: number;
+    priceChange7d?: number;
+    priceChange30d?: number;
     marketCapRank?: number;
     marketCap?: number;
+    totalVolume?: number;
     high24h?: number;
     low24h?: number;
+    ath?: number;
+    athChangePercentage?: number;
+    circulatingSupply?: number;
+    maxSupply?: number;
+}
+
+export interface FearGreedEntry {
+    value: number;
+    classification: string;
+    timestamp: string;
+}
+
+export interface MarketOverviewResponse {
+    success: boolean;
+    fearGreed: {
+        current: FearGreedEntry | null;
+        history: FearGreedEntry[];
+        stale: boolean;
+    };
+    movers: {
+        gainers: import("./coin.types").TopCoin[];
+        losers: import("./coin.types").TopCoin[];
+        lastUpdated: string;
+        stale: boolean;
+    };
 }
 
 export interface CoinDetailResponse {

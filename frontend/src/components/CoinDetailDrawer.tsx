@@ -1,7 +1,25 @@
-import { useGetCoinDetailQuery, useGetCoinChartQuery } from "../services/portfolioApi";
-import { X, ExternalLink } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useDispatch } from "react-redux";
+import toast from "react-hot-toast";
+import {
+    useAddAlertMutation,
+    useGetCoinChartQuery,
+    useGetCoinDetailQuery,
+    useGetPortfolioStatsQuery,
+} from "../services/portfolioApi";
+import { openAddModalWithCoin } from "../features/portfolio/portfolioSlice";
+import { X, ExternalLink, Plus, Bell, TrendingUp, TrendingDown } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { useCurrency } from "../context/CurrencyContext";
+import { usePrivacy } from "../context/PrivacyContext";
+
+const CHART_TIMEFRAMES = [
+    { label: "24H", days: 1 },
+    { label: "7D", days: 7 },
+    { label: "30D", days: 30 },
+    { label: "90D", days: 90 },
+    { label: "1Y", days: 365 },
+] as const;
 
 const CoinDetailDrawer = ({
     coinId,
@@ -10,30 +28,113 @@ const CoinDetailDrawer = ({
     coinId: string | null;
     onClose: () => void;
 }) => {
+    const dispatch = useDispatch();
+    const [days, setDays] = useState<number>(7);
+    const [showAlertForm, setShowAlertForm] = useState(false);
+    const [alertDirection, setAlertDirection] = useState<"ABOVE" | "BELOW">("ABOVE");
+    const [alertTarget, setAlertTarget] = useState("");
+
     const { data, isLoading } = useGetCoinDetailQuery(coinId ?? "", { skip: !coinId });
-    const { data: chartData, isLoading: chartLoading } = useGetCoinChartQuery({ coinId: coinId ?? "", days: 7 }, { skip: !coinId });
+    const { data: chartData, isLoading: chartLoading, isFetching: chartFetching } = useGetCoinChartQuery(
+        { coinId: coinId ?? "", days },
+        { skip: !coinId }
+    );
+    const { data: statsData } = useGetPortfolioStatsQuery(undefined, { skip: !coinId });
+    const [addAlert, { isLoading: isCreatingAlert }] = useAddAlertMutation();
+
     const { formatMoney } = useCurrency();
+    const { maskValue } = usePrivacy();
+
+    const position = useMemo(
+        () => statsData?.portfolio.find((h) => h.coinId === coinId) ?? null,
+        [statsData, coinId]
+    );
 
     if (!coinId) return null;
 
-    const formatAxisDate = (ts: number) => new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    const formatTooltipDate = (ts: number) => new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const coin = data?.coin;
+
+    const formatAxisDate = (ts: number) =>
+        days === 1
+            ? new Date(ts).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
+            : new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+    const formatTooltipDate = (ts: number) =>
+        new Date(ts).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+    const handleQuickTrade = () => {
+        if (!coin) return;
+        onClose();
+        dispatch(
+            openAddModalWithCoin({
+                coinId: coin.id,
+                coinName: coin.name,
+                coinSymbol: coin.symbol,
+                price: coin.currentPrice,
+            })
+        );
+    };
+
+    const handleOpenAlertForm = () => {
+        if (coin && !showAlertForm) {
+            setAlertTarget(coin.currentPrice.toFixed(coin.currentPrice >= 1 ? 2 : 6));
+        }
+        setShowAlertForm((prev) => !prev);
+    };
+
+    const handleCreateAlert = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!coin) return;
+        const targetPrice = parseFloat(alertTarget);
+        if (Number.isNaN(targetPrice) || targetPrice <= 0) {
+            toast.error("Enter a valid target price.");
+            return;
+        }
+        if (alertDirection === "ABOVE" && targetPrice <= coin.currentPrice) {
+            toast.error("Target price must be above current price.");
+            return;
+        }
+        if (alertDirection === "BELOW" && targetPrice >= coin.currentPrice) {
+            toast.error("Target price must be below current price.");
+            return;
+        }
+
+        try {
+            await addAlert({
+                coinId: coin.id,
+                coinName: coin.name,
+                coinSymbol: coin.symbol,
+                direction: alertDirection,
+                targetPrice,
+            }).unwrap();
+            toast.success(`Price alert set for ${coin.symbol.toUpperCase()}`);
+            setShowAlertForm(false);
+        } catch (err: unknown) {
+            const error = err as { data?: { message?: string } };
+            toast.error(error?.data?.message || "Failed to create alert.");
+        }
+    };
 
     return (
-        <div className="fixed inset-0 z-[100] flex justify-end bg-surface-primary/80 ">
-            <div className="w-full max-w-md h-full overflow-y-auto bg-surface-primary border-l border-border-primary shadow-2xl flex flex-col animate-slide-in">
+        <div
+            className="fixed inset-0 z-[100] flex justify-end bg-surface-primary/80"
+            onMouseDown={(e) => {
+                if (e.target === e.currentTarget) onClose();
+            }}
+        >
+            <div className="w-full max-w-md h-full overflow-y-auto custom-scrollbar bg-surface-primary border-l border-border-primary shadow-2xl flex flex-col animate-slide-in">
                 <div className="p-6 bg-surface-secondary border-b border-border-primary flex justify-between items-start shrink-0">
                     <div>
                         <p className="text-xs font-medium text-text-tertiary">
                             Coin detail
                         </p>
                         <h3 className="font-semibold text-2xl text-text-primary tracking-tight mt-1">
-                            {data?.coin.name ?? coinId}
+                            {coin?.name ?? coinId}
                         </h3>
                     </div>
-                    <button 
-                        type="button" 
-                        onClick={onClose} 
+                    <button
+                        type="button"
+                        onClick={onClose}
                         className="p-2 text-text-tertiary hover:text-text-primary hover:bg-surface-tertiary rounded-sm transition-colors"
                     >
                         <X size={20} />
@@ -46,77 +147,248 @@ const CoinDetailDrawer = ({
                     </div>
                 )}
 
-                {data?.coin && (
-                    <div className="p-6 space-y-6">
-                        <div className="flex items-center gap-5 p-5 bg-surface-secondary rounded-sm border border-border-primary">
-                            {data.coin.image && (
-                                <img src={data.coin.image} alt={data.coin.name} className="w-12 h-12 rounded-full" />
-                            )}
-                            <div>
-                                <div className="text-2xl font-semibold text-text-primary font-mono tracking-tight">
-                                    {formatMoney(data.coin.currentPrice)}
-                                </div>
-                                <div className={`text-sm font-mono mt-1 ${data.coin.priceChange24h >= 0 ? "text-positive" : "text-negative"}`}>
-                                    {data.coin.priceChange24h >= 0 ? "+" : ""}
-                                    {data.coin.priceChange24h.toFixed(2)}% 24H
+                {coin && (
+                    <div className="p-6 space-y-5">
+                        {/* Price & Quick Actions */}
+                        <div className="p-5 bg-surface-secondary rounded-sm border border-border-primary space-y-4">
+                            <div className="flex items-center gap-4">
+                                {coin.image && (
+                                    <img src={coin.image} alt={coin.name} className="w-11 h-11 rounded-full shrink-0" />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                    <div className="text-2xl font-semibold text-text-primary font-mono tracking-tight">
+                                        {formatMoney(coin.currentPrice)}
+                                    </div>
+                                    <div className="flex items-center gap-3 mt-1 text-xs font-mono">
+                                        <span className={coin.priceChange24h >= 0 ? "text-positive" : "text-negative"}>
+                                            {coin.priceChange24h >= 0 ? "+" : ""}
+                                            {coin.priceChange24h.toFixed(2)}% 24H
+                                        </span>
+                                        {typeof coin.priceChange7d === "number" && (
+                                            <span className={coin.priceChange7d >= 0 ? "text-positive" : "text-negative"}>
+                                                {coin.priceChange7d >= 0 ? "+" : ""}
+                                                {coin.priceChange7d.toFixed(2)}% 7D
+                                            </span>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
+
+                            <div className="flex gap-2 pt-2 border-t border-border-primary">
+                                <button
+                                    type="button"
+                                    onClick={handleQuickTrade}
+                                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-accent-subtle border border-accent/30 text-accent hover:bg-accent/20 rounded-sm text-xs font-semibold transition-colors"
+                                >
+                                    <Plus size={14} /> Log Trade
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleOpenAlertForm}
+                                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 border rounded-sm text-xs font-semibold transition-colors ${
+                                        showAlertForm
+                                            ? "bg-surface-tertiary border-accent/40 text-accent"
+                                            : "bg-surface-primary border-border-primary text-text-secondary hover:text-text-primary hover:bg-surface-tertiary"
+                                    }`}
+                                >
+                                    <Bell size={14} /> Set Alert
+                                </button>
+                            </div>
+
+                            {showAlertForm && (
+                                <form onSubmit={handleCreateAlert} className="pt-3 border-t border-border-primary space-y-2.5">
+                                    <div className="flex gap-2">
+                                        {(["ABOVE", "BELOW"] as const).map((dir) => (
+                                            <button
+                                                key={dir}
+                                                type="button"
+                                                onClick={() => setAlertDirection(dir)}
+                                                className={`flex-1 py-1.5 text-xs font-medium rounded-sm border flex items-center justify-center gap-1 transition-colors ${
+                                                    alertDirection === dir
+                                                        ? "bg-accent/10 border-accent/30 text-accent"
+                                                        : "bg-surface-primary border-border-primary text-text-tertiary hover:text-text-primary"
+                                                }`}
+                                            >
+                                                {dir === "ABOVE" ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
+                                                {dir}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={alertTarget}
+                                            onChange={(e) => {
+                                                const v = e.target.value;
+                                                if (v === "" || /^\d*\.?\d*$/.test(v)) setAlertTarget(v);
+                                            }}
+                                            placeholder="Target USD price"
+                                            className="flex-1 bg-surface-primary border border-border-primary text-text-primary font-mono text-xs px-3 py-2 rounded-sm focus:outline-none focus:border-accent"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={isCreatingAlert}
+                                            className="px-3 py-2 bg-accent text-white rounded-sm text-xs font-semibold disabled:opacity-50"
+                                        >
+                                            {isCreatingAlert ? "Saving..." : "Save"}
+                                        </button>
+                                    </div>
+                                </form>
+                            )}
                         </div>
 
+                        {/* User Position Card (if held) */}
+                        {position && (
+                            <div className="p-4 bg-surface-secondary border border-accent/25 rounded-sm">
+                                <div className="flex items-center justify-between mb-3">
+                                    <span className="text-xs font-semibold text-accent">Your Position</span>
+                                    <span className="text-xs font-mono text-text-tertiary">
+                                        {position.allocationPercent.toFixed(1)}% of portfolio
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3 text-xs">
+                                    <div>
+                                        <span className="text-text-tertiary block">Holdings</span>
+                                        <span className="font-mono text-sm font-medium text-text-primary mt-0.5 block">
+                                            {maskValue(`${position.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${position.coinSymbol.toUpperCase()}`)}
+                                        </span>
+                                    </div>
+                                    <div className="text-right">
+                                        <span className="text-text-tertiary block">Market Value</span>
+                                        <span className="font-mono text-sm font-medium text-text-primary mt-0.5 block">
+                                            {maskValue(formatMoney(position.value))}
+                                        </span>
+                                    </div>
+                                    <div>
+                                        <span className="text-text-tertiary block">Avg Cost</span>
+                                        <span className="font-mono text-sm text-text-secondary mt-0.5 block">
+                                            {maskValue(formatMoney(position.avgBuyPrice))}
+                                        </span>
+                                    </div>
+                                    <div className="text-right">
+                                        <span className="text-text-tertiary block">Unrealized PnL</span>
+                                        <span className={`font-mono text-sm font-medium mt-0.5 block ${position.unrealizedProfit >= 0 ? "text-positive" : "text-negative"}`}>
+                                            {maskValue(formatMoney(position.unrealizedProfit, { signed: true }))} ({position.totalReturn >= 0 ? "+" : ""}{position.totalReturn.toFixed(1)}%)
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Key Metrics Grid */}
                         <div className="grid grid-cols-2 gap-3">
-                            <InfoBlock label="Market rank" value={data.coin.marketCapRank ? `#${data.coin.marketCapRank}` : "N/A"} />
-                            <InfoBlock label="Market cap" value={data.coin.marketCap ? formatMoney(data.coin.marketCap, { compact: true }) : "N/A"} />
-                            <InfoBlock label="24H high" value={data.coin.high24h ? formatMoney(data.coin.high24h) : "N/A"} />
-                            <InfoBlock label="24H low" value={data.coin.low24h ? formatMoney(data.coin.low24h) : "N/A"} />
+                            <InfoBlock label="Market rank" value={coin.marketCapRank ? `#${coin.marketCapRank}` : "N/A"} />
+                            <InfoBlock label="Market cap" value={coin.marketCap ? formatMoney(coin.marketCap, { compact: true }) : "N/A"} />
+                            <InfoBlock label="24H high" value={coin.high24h ? formatMoney(coin.high24h) : "N/A"} />
+                            <InfoBlock label="24H low" value={coin.low24h ? formatMoney(coin.low24h) : "N/A"} />
+                            <InfoBlock label="24H volume" value={coin.totalVolume ? formatMoney(coin.totalVolume, { compact: true }) : "N/A"} />
+                            <InfoBlock
+                                label="All-Time High"
+                                value={
+                                    coin.ath
+                                        ? `${formatMoney(coin.ath)}${typeof coin.athChangePercentage === "number" ? ` (${coin.athChangePercentage.toFixed(1)}%)` : ""}`
+                                        : "N/A"
+                                }
+                            />
                         </div>
 
-                        {/* Chart Section */}
+                        {/* Interactive Multi-Timeframe Chart Section */}
                         <div className="p-4 bg-surface-secondary border border-border-primary rounded-sm">
-                            <div className="text-xs  text-text-tertiary  mb-4">7-Day Price History</div>
+                            <div className="flex items-center justify-between gap-2 mb-4">
+                                <span className="text-xs text-text-tertiary font-medium">Price History</span>
+                                <div className="flex items-center gap-1 bg-surface-primary border border-border-primary rounded-sm p-0.5">
+                                    {CHART_TIMEFRAMES.map((tf) => (
+                                        <button
+                                            key={tf.days}
+                                            type="button"
+                                            onClick={() => setDays(tf.days)}
+                                            className={`px-2 py-1 text-[11px] font-mono rounded-sm transition-colors ${
+                                                days === tf.days
+                                                    ? "bg-accent text-white font-semibold"
+                                                    : "text-text-tertiary hover:text-text-primary"
+                                            }`}
+                                        >
+                                            {tf.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
                             <div className="h-48 overflow-x-auto custom-scrollbar">
-                                {chartLoading ? (
-                                    <div className="h-full flex items-center justify-center text-sm text-text-tertiary animate-pulse">Loading chart...</div>
+                                {chartLoading || chartFetching ? (
+                                    <div className="h-full flex items-center justify-center text-sm text-text-tertiary animate-pulse">
+                                        Loading chart...
+                                    </div>
                                 ) : chartData?.prices?.length ? (
-                                    <div className="min-w-[400px] h-full">
+                                    <div className="min-w-[360px] h-full">
                                         <ResponsiveContainer width="100%" height="100%">
-                                            <AreaChart data={chartData.prices} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
+                                            <AreaChart data={chartData.prices} margin={{ top: 5, right: 0, left: -12, bottom: 0 }}>
                                                 <defs>
                                                     <linearGradient id="drawerColorPrice" x1="0" y1="0" x2="0" y2="1">
-                                                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.3}/>
-                                                        <stop offset="95%" stopColor="#4f46e5" stopOpacity={0}/>
+                                                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.3} />
+                                                        <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
                                                     </linearGradient>
                                                 </defs>
-                                                <XAxis dataKey="timestamp" tickFormatter={formatAxisDate} tick={{ fill: 'var(--color-text-tertiary)', fontSize: 11, fontFamily: 'var(--font-mono)' }} axisLine={false} tickLine={false} minTickGap={30} />
-                                                <YAxis tickFormatter={(val) => formatMoney(Number(val), { compact: true, maximumFractionDigits: 2 })} tick={{ fill: 'var(--color-text-tertiary)', fontSize: 11, fontFamily: 'var(--font-mono)' }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
-                                                <Tooltip 
-                                                    contentStyle={{ background: 'var(--color-surface-primary)', border: '1px solid var(--color-border-primary)', borderRadius: '4px', fontFamily: 'var(--font-mono)', fontSize: '0.7rem' }}
-                                                    labelFormatter={(l) => formatTooltipDate(l as number)}
-                                                    itemStyle={{ color: 'var(--color-text-primary)' }}
-                                                    formatter={(val: number) => [formatMoney(val), 'Price']}
+                                                <XAxis
+                                                    dataKey="timestamp"
+                                                    tickFormatter={formatAxisDate}
+                                                    tick={{ fill: "var(--color-text-tertiary)", fontSize: 11, fontFamily: "var(--font-mono)" }}
+                                                    axisLine={false}
+                                                    tickLine={false}
+                                                    minTickGap={30}
                                                 />
-                                                <Area type="monotone" dataKey="price" stroke="#4f46e5" fillOpacity={1} fill="url(#drawerColorPrice)" strokeWidth={2} isAnimationActive={true} />
+                                                <YAxis
+                                                    tickFormatter={(val) => formatMoney(Number(val), { compact: true, maximumFractionDigits: 2 })}
+                                                    tick={{ fill: "var(--color-text-tertiary)", fontSize: 11, fontFamily: "var(--font-mono)" }}
+                                                    axisLine={false}
+                                                    tickLine={false}
+                                                    domain={["auto", "auto"]}
+                                                />
+                                                <Tooltip
+                                                    contentStyle={{
+                                                        background: "var(--color-surface-primary)",
+                                                        border: "1px solid var(--color-border-primary)",
+                                                        borderRadius: "4px",
+                                                        fontFamily: "var(--font-mono)",
+                                                        fontSize: "0.7rem",
+                                                    }}
+                                                    labelFormatter={(l) => formatTooltipDate(l as number)}
+                                                    itemStyle={{ color: "var(--color-text-primary)" }}
+                                                    formatter={(val: number) => [formatMoney(val), "Price"]}
+                                                />
+                                                <Area
+                                                    type="monotone"
+                                                    dataKey="price"
+                                                    stroke="#4f46e5"
+                                                    fillOpacity={1}
+                                                    fill="url(#drawerColorPrice)"
+                                                    strokeWidth={2}
+                                                    isAnimationActive={false}
+                                                />
                                             </AreaChart>
                                         </ResponsiveContainer>
                                     </div>
                                 ) : (
-                                    <div className="h-full flex items-center justify-center text-sm text-text-tertiary">No chart data available</div>
+                                    <div className="h-full flex items-center justify-center text-sm text-text-tertiary">
+                                        No chart data available
+                                    </div>
                                 )}
                             </div>
                         </div>
 
-                        {data.coin.description && (
+                        {coin.description && (
                             <div className="pt-4 border-t border-border-primary/50">
                                 <p className="text-text-tertiary text-sm leading-relaxed text-justify">
-                                    {data.coin.description}
+                                    {coin.description}
                                 </p>
                             </div>
                         )}
 
-                        {data.coin.homepage && (
-                            <a 
-                                href={data.coin.homepage} 
-                                target="_blank" 
-                                rel="noreferrer" 
+                        {coin.homepage && (
+                            <a
+                                href={coin.homepage}
+                                target="_blank"
+                                rel="noreferrer"
                                 className="inline-flex items-center gap-2 text-accent hover:text-accent text-sm font-medium transition-colors"
                             >
                                 <ExternalLink size={16} /> Visit Homepage
@@ -131,8 +403,10 @@ const CoinDetailDrawer = ({
 
 const InfoBlock = ({ label, value }: { label: string; value: string }) => (
     <div className="p-4 bg-surface-secondary border border-border-primary rounded-sm">
-        <div className="text-xs  text-text-tertiary ">{label}</div>
-        <div className="text-base text-text-primary mt-1 font-mono">{value}</div>
+        <div className="text-xs text-text-tertiary">{label}</div>
+        <div className="text-sm font-semibold text-text-primary mt-1 font-mono truncate" title={value}>
+            {value}
+        </div>
     </div>
 );
 

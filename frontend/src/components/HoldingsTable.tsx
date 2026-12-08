@@ -1,8 +1,12 @@
+import { useMemo } from "react";
 import type { HoldingStat, PortfolioStatsResponse } from "../types/portfolio.types";
+import type { TopCoin } from "../types/coin.types";
 import { useLivePrices } from "../context/LivePriceContext";
 import { useCurrency } from "../context/CurrencyContext";
 import { usePrivacy } from "../context/PrivacyContext";
+import { useGetTopCoinsQuery } from "../services/portfolioApi";
 import { TableRowSkeleton } from "./common/Skeleton";
+import Sparkline from "./common/Sparkline";
 
 interface HoldingsTableProps {
     statsData?: PortfolioStatsResponse;
@@ -15,6 +19,15 @@ const HoldingsTable = ({ statsData, onSelectCoin, isLoading }: HoldingsTableProp
     const { livePrices } = useLivePrices();
     const { formatMoney } = useCurrency();
     const { maskValue } = usePrivacy();
+    const { data: topCoinsData } = useGetTopCoinsQuery();
+
+    const marketById = useMemo(() => {
+        const map = new Map<string, TopCoin>();
+        for (const coin of topCoinsData?.coins ?? []) {
+            map.set(coin.id, coin);
+        }
+        return map;
+    }, [topCoinsData]);
 
     return (
         <div className="overflow-hidden rounded-sm bg-surface-secondary border border-border-primary">
@@ -44,6 +57,9 @@ const HoldingsTable = ({ statsData, onSelectCoin, isLoading }: HoldingsTableProp
                                 Current Price
                             </th>
                             <th scope="col" className="px-5 py-3 text-right text-xs font-medium text-text-secondary">
+                                7D Trend
+                            </th>
+                            <th scope="col" className="px-5 py-3 text-right text-xs font-medium text-text-secondary">
                                 Allocation
                             </th>
                             <th scope="col" className="px-5 py-3 text-right text-xs font-medium text-text-secondary">
@@ -64,16 +80,19 @@ const HoldingsTable = ({ statsData, onSelectCoin, isLoading }: HoldingsTableProp
                     <tbody className="divide-y divide-border-primary/50">
                         {isLoading ? (
                             <>
-                                <TableRowSkeleton columnsCount={9} />
-                                <TableRowSkeleton columnsCount={9} />
-                                <TableRowSkeleton columnsCount={9} />
+                                <TableRowSkeleton columnsCount={10} />
+                                <TableRowSkeleton columnsCount={10} />
+                                <TableRowSkeleton columnsCount={10} />
                             </>
                         ) : (
                             <>
                                 {holdings.map((holding: HoldingStat) => {
                                     const liveData = livePrices[holding.coinId];
+                                    const marketCoin = marketById.get(holding.coinId);
                                     const currentPrice = liveData ? liveData.price : holding.currentPrice;
                                     const priceChange24h = liveData ? liveData.priceChange24h : holding.priceChange24h;
+                                    const change1h = marketCoin?.price_change_percentage_1h_in_currency;
+                                    const change7d = marketCoin?.price_change_percentage_7d_in_currency;
                                     const value = holding.quantity * currentPrice;
                                     const unrealizedProfit = value - holding.totalCost;
                                     const isProfit = unrealizedProfit >= 0;
@@ -117,7 +136,28 @@ const HoldingsTable = ({ statsData, onSelectCoin, isLoading }: HoldingsTableProp
                                                 </div>
                                                 <div className={`font-mono text-xs mt-0.5 ${priceChange24h >= 0 ? "text-positive" : "text-negative"}`}>
                                                     {priceChange24h >= 0 ? "+" : ""}
-                                                    {priceChange24h.toFixed(2)}%
+                                                    {priceChange24h.toFixed(2)}% 24H
+                                                    {typeof change1h === "number" && (
+                                                        <span className={`ml-1.5 ${change1h >= 0 ? "text-positive" : "text-negative"}`}>
+                                                            ({change1h >= 0 ? "+" : ""}{change1h.toFixed(1)}% 1H)
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
+
+                                            <td className="px-5 py-3 whitespace-nowrap text-right">
+                                                <div className="inline-flex flex-col items-end">
+                                                    <Sparkline
+                                                        data={marketCoin?.sparkline_in_7d?.price}
+                                                        width={68}
+                                                        height={22}
+                                                        positive={typeof change7d === "number" ? change7d >= 0 : undefined}
+                                                    />
+                                                    {typeof change7d === "number" && (
+                                                        <span className={`font-mono text-[11px] mt-0.5 ${change7d >= 0 ? "text-positive" : "text-negative"}`}>
+                                                            {change7d >= 0 ? "+" : ""}{change7d.toFixed(2)}%
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </td>
 
@@ -155,7 +195,7 @@ const HoldingsTable = ({ statsData, onSelectCoin, isLoading }: HoldingsTableProp
 
                                 {holdings.length === 0 && (
                                     <tr>
-                                        <td colSpan={9} className="px-5 py-16 text-center">
+                                        <td colSpan={10} className="px-5 py-16 text-center">
                                             <p className="text-lg font-medium text-text-tertiary">
                                                 No holdings yet
                                             </p>
