@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import type { PortfolioStatsResponse } from "../types/portfolio.types";
 import { CardSkeleton, InsightCardSkeleton } from "./common/Skeleton";
+import { useCurrency } from "../context/CurrencyContext";
+import { usePrivacy } from "../context/PrivacyContext";
 import {
     DndContext,
     closestCenter,
@@ -84,6 +86,8 @@ const DEFAULT_STATS_ORDER = [
 
 const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
     const [statsOrder, setStatsOrder] = useState<string[]>(DEFAULT_STATS_ORDER);
+    const { formatMoney } = useCurrency();
+    const { maskValue } = usePrivacy();
 
     useEffect(() => {
         const saved = localStorage.getItem("stats_layout");
@@ -141,7 +145,7 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
                     <SortableDashboardWidget key="totalValue" id="totalValue">
                         <MetricCard
                             label="Total Value"
-                            value={`$${statsData?.currentValue?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? "0.00"}`}
+                            value={maskValue(formatMoney(statsData?.currentValue ?? 0))}
                             caption="Portfolio worth"
                         />
                     </SortableDashboardWidget>
@@ -151,7 +155,7 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
                     <SortableDashboardWidget key="totalInvestment" id="totalInvestment">
                         <MetricCard
                             label="Total Investment"
-                            value={`$${statsData?.investment?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? "0.00"}`}
+                            value={maskValue(formatMoney(statsData?.investment ?? 0))}
                             caption="Active capital cost"
                         />
                     </SortableDashboardWidget>
@@ -161,7 +165,7 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
                     <SortableDashboardWidget key="netProfitLoss" id="netProfitLoss">
                         <MetricCard
                             label="Net Profit / Loss"
-                            value={`${profitLoss >= 0 ? "+" : ""}$${Math.abs(profitLoss).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                            value={maskValue(formatMoney(profitLoss, { signed: true }))}
                             caption="Total performance"
                             accentClass={accentFor(profitLoss)}
                         />
@@ -172,7 +176,7 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
                     <SortableDashboardWidget key="unrealizedPnL" id="unrealizedPnL">
                         <MetricCard
                             label="Unrealized PnL"
-                            value={`${(statsData?.unrealizedProfit ?? 0) >= 0 ? "+" : ""}$${Math.abs(statsData?.unrealizedProfit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                            value={maskValue(formatMoney(statsData?.unrealizedProfit ?? 0, { signed: true }))}
                             caption="Paper gains / losses"
                             accentClass={accentFor(statsData?.unrealizedProfit ?? 0)}
                         />
@@ -183,7 +187,7 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
                     <SortableDashboardWidget key="realizedPnL" id="realizedPnL">
                         <MetricCard
                             label="Realized PnL"
-                            value={`${(statsData?.realizedProfit ?? 0) >= 0 ? "+" : ""}$${Math.abs(statsData?.realizedProfit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                            value={maskValue(formatMoney(statsData?.realizedProfit ?? 0, { signed: true }))}
                             caption="Locked-in gains / losses"
                             accentClass={accentFor(statsData?.realizedProfit ?? 0)}
                         />

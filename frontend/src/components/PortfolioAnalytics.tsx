@@ -18,11 +18,15 @@ import {
     rectSortingStrategy,
 } from "@dnd-kit/sortable";
 import { SortableMetricCard } from "./SortableMetricCard";
+import { useCurrency } from "../context/CurrencyContext";
+import { usePrivacy } from "../context/PrivacyContext";
 
 const DEFAULT_ORDER = ["sharpe", "drawdown", "volatility", "extremes"];
 
 const PortfolioAnalytics = () => {
     const { data, isLoading } = useGetPortfolioAnalyticsQuery();
+    const { formatMoney } = useCurrency();
+    const { maskValue } = usePrivacy();
     const [isOpen, setIsOpen] = useState(false);
     const [cardOrder, setCardOrder] = useState<string[]>(DEFAULT_ORDER);
 
@@ -250,23 +254,23 @@ const PortfolioAnalytics = () => {
                                                 {item.transactionCount}
                                             </td>
                                             <td className="px-5 py-4 whitespace-nowrap text-right">
-                                                <div className="font-mono text-sm text-text-secondary">{item.totalBought.toLocaleString(undefined, { maximumFractionDigits: 4 })}</div>
-                                                <div className="text-xs font-mono text-text-tertiary mt-1">${item.totalBuyValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                                                <div className="font-mono text-sm text-text-secondary">{maskValue(item.totalBought.toLocaleString(undefined, { maximumFractionDigits: 4 }))}</div>
+                                                <div className="text-xs font-mono text-text-tertiary mt-1">{maskValue(formatMoney(item.totalBuyValue, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}</div>
                                             </td>
                                             <td className="px-5 py-4 whitespace-nowrap text-right">
-                                                <div className="font-mono text-sm text-text-secondary">{item.totalSold.toLocaleString(undefined, { maximumFractionDigits: 4 })}</div>
-                                                <div className="text-xs font-mono text-text-tertiary mt-1">${item.totalSellValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                                                <div className="font-mono text-sm text-text-secondary">{maskValue(item.totalSold.toLocaleString(undefined, { maximumFractionDigits: 4 }))}</div>
+                                                <div className="text-xs font-mono text-text-tertiary mt-1">{maskValue(formatMoney(item.totalSellValue, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}</div>
                                             </td>
                                             <td className="px-5 py-4 whitespace-nowrap text-right font-mono text-sm font-medium">
                                                 <span className={item.netQuantity > 0 ? "text-positive" : item.netQuantity === 0 ? "text-text-tertiary" : "text-negative"}>
-                                                    {item.netQuantity.toLocaleString(undefined, { maximumFractionDigits: 4 })}
+                                                    {maskValue(item.netQuantity.toLocaleString(undefined, { maximumFractionDigits: 4 }))}
                                                 </span>
                                             </td>
                                             <td className="px-5 py-4 whitespace-nowrap text-right font-mono text-sm text-text-secondary">
-                                                ${item.avgBuyPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                {maskValue(formatMoney(item.avgBuyPrice, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
                                             </td>
                                             <td className="px-5 py-4 whitespace-nowrap text-right font-mono text-sm text-text-secondary">
-                                                {item.totalSold > 0 ? `$${item.avgSellPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "N/A"}
+                                                {item.totalSold > 0 ? maskValue(formatMoney(item.avgSellPrice, { minimumFractionDigits: 2, maximumFractionDigits: 2 })) : "N/A"}
                                             </td>
                                             <td className="px-5 py-4 whitespace-nowrap text-right text-xs text-text-tertiary font-mono">
                                                 {firstDate} - {lastDate}

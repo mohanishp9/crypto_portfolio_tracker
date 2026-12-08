@@ -1,6 +1,7 @@
 import { Worker, Job } from "bullmq";
 import { connection } from "./queues";
 import { sendTransactionalEmail } from "../services/email.service";
+import { redis } from "../config/redis";
 
 interface AlertJobData {
     email: string;
@@ -17,6 +18,17 @@ export const emailWorker = new Worker<AlertJobData>(
     async (job: Job<AlertJobData>) => {
         const { email, userName, coinName, coinSymbol, currentPrice, targetPrice, direction } = job.data;
         
+        if (!job.id) return;
+        const idempotencyKey = `idempotency:email_job:${job.id}`;
+
+        if (redis) {
+            const alreadyProcessed = await redis.get(idempotencyKey);
+            if (alreadyProcessed) {
+                console.log(`[Email Worker] Job ${job.id} already processed. Skipping duplicate email.`);
+                return;
+            }
+        }
+
         console.log(`[Email Worker] Processing alert email for ${email} regarding ${coinSymbol}`);
 
         const subject = `[CypherSight Alert] ${coinName} has crossed $${targetPrice}`;
@@ -46,7 +58,7 @@ export const emailWorker = new Worker<AlertJobData>(
         </div>
         `;
 
-        await sendTransactionalEmail({
+        const success = await sendTransactionalEmail({
             to: email,
             recipientName: userName,
             subject,
@@ -54,7 +66,11 @@ export const emailWorker = new Worker<AlertJobData>(
             type: 'alert'
         });
 
-        console.log(`[Email Worker] Successfully sent alert email for ${coinSymbol} to ${email}`);
+        if (success && redis) {
+            await redis.setex(idempotencyKey, 86400, "1"); // Store for 24 hours
+        }
+
+        console.log(`[Email Worker] Successfully processed alert email for ${coinSymbol} to ${email}`);
     },
     { connection: connection as any }
 );

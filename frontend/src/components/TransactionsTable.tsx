@@ -1,6 +1,8 @@
 import { TableRowSkeleton } from "./common/Skeleton";
 import type { Transaction } from "../types/portfolio.types";
 import { Edit2, Trash2 } from "lucide-react";
+import { useCurrency } from "../context/CurrencyContext";
+import { usePrivacy } from "../context/PrivacyContext";
 
 interface TransactionsTableProps {
     transactions: Transaction[];
@@ -27,6 +29,8 @@ const TransactionsTable = ({
     onSearchChange,
     isLoading,
 }: TransactionsTableProps) => {
+    const { formatMoney } = useCurrency();
+    const { maskValue } = usePrivacy();
 
     return (
         <div className="overflow-hidden mt-8 rounded-sm bg-surface-secondary border border-border-primary">
@@ -115,19 +119,19 @@ const TransactionsTable = ({
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm text-text-secondary">
-                                                {tx.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                                                {maskValue(tx.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 }))}
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm text-text-secondary">
-                                                ${tx.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                                                {formatMoney(tx.price)}
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm text-text-secondary">
-                                                ${(tx.fee ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                {maskValue(formatMoney(tx.fee ?? 0, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm font-medium text-text-primary">
-                                                ${(tx.price * tx.quantity + (tx.fee ?? 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                {maskValue(formatMoney(tx.price * tx.quantity + (tx.fee ?? 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right">

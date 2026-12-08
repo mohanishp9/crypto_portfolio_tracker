@@ -1,5 +1,7 @@
 import type { HoldingStat, PortfolioStatsResponse } from "../types/portfolio.types";
 import { useLivePrices } from "../context/LivePriceContext";
+import { useCurrency } from "../context/CurrencyContext";
+import { usePrivacy } from "../context/PrivacyContext";
 import { TableRowSkeleton } from "./common/Skeleton";
 
 interface HoldingsTableProps {
@@ -11,6 +13,8 @@ interface HoldingsTableProps {
 const HoldingsTable = ({ statsData, onSelectCoin, isLoading }: HoldingsTableProps) => {
     const holdings = statsData?.portfolio ?? [];
     const { livePrices } = useLivePrices();
+    const { formatMoney } = useCurrency();
+    const { maskValue } = usePrivacy();
 
     return (
         <div className="overflow-hidden rounded-sm bg-surface-secondary border border-border-primary">
@@ -97,11 +101,11 @@ const HoldingsTable = ({ statsData, onSelectCoin, isLoading }: HoldingsTableProp
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm text-text-secondary">
-                                                {holding.quantity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                                                {maskValue(holding.quantity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 }))}
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm text-text-secondary">
-                                                ${holding.avgBuyPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                                                {maskValue(formatMoney(holding.avgBuyPrice))}
                                             </td>
 
                                             <td
@@ -109,7 +113,7 @@ const HoldingsTable = ({ statsData, onSelectCoin, isLoading }: HoldingsTableProp
                                                 className="px-5 py-3 whitespace-nowrap text-right"
                                             >
                                                 <div className={`font-mono text-sm text-text-primary ${liveData?.direction === "up" ? "flash-up" : liveData?.direction === "down" ? "flash-down" : ""}`}>
-                                                    ${currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                                                    {formatMoney(currentPrice)}
                                                 </div>
                                                 <div className={`font-mono text-xs mt-0.5 ${priceChange24h >= 0 ? "text-positive" : "text-negative"}`}>
                                                     {priceChange24h >= 0 ? "+" : ""}
@@ -123,19 +127,19 @@ const HoldingsTable = ({ statsData, onSelectCoin, isLoading }: HoldingsTableProp
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right">
                                                 <span className="font-mono text-sm font-medium text-text-primary">
-                                                    ${value.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                                    {maskValue(formatMoney(value))}
                                                 </span>
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right">
                                                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-medium bg-surface-primary border ${isProfit ? "text-positive border-positive/20" : "text-negative border-negative/20"}`}>
-                                                    {isProfit ? "+" : "-"}${Math.abs(unrealizedProfit).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    {maskValue(formatMoney(unrealizedProfit, { signed: true, maximumFractionDigits: 2 }))}
                                                 </span>
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right">
                                                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-medium bg-surface-primary border ${isRealizedProfit ? "text-positive border-positive/20" : "text-negative border-negative/20"}`}>
-                                                    {isRealizedProfit ? "+" : "-"}${Math.abs(holding.realizedProfit ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    {maskValue(formatMoney(holding.realizedProfit ?? 0, { signed: true, maximumFractionDigits: 2 }))}
                                                 </span>
                                             </td>
 

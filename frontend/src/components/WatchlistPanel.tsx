@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import toast from "react-hot-toast";
 import useDebounce from "../hooks/useDebounce";
 import { useLivePrices } from "../context/LivePriceContext";
+import { useCurrency } from "../context/CurrencyContext";
 import { usePostHog } from 'posthog-js/react';
 import {
     useAddAlertMutation,
@@ -127,6 +128,7 @@ const AlertInlineForm = memo(({ coinName, initialPrice, onSubmit, onCancel }: Al
 const WatchlistPanel = ({ onSelectCoin }: { onSelectCoin: (coinId: string) => void }) => {
     const { data, isLoading } = useGetWatchlistQuery();
     const { livePrices } = useLivePrices();
+    const { formatMoney } = useCurrency();
     const [addToWatchlist] = useAddToWatchlistMutation();
     const [deleteFromWatchlist] = useDeleteFromWatchlistMutation();
     const [addAlert] = useAddAlertMutation();
@@ -264,7 +266,7 @@ const WatchlistPanel = ({ onSelectCoin }: { onSelectCoin: (coinId: string) => vo
                                         </button>
                                         <div className="text-right">
                                             <div className="font-mono text-sm font-medium text-text-secondary">
-                                                ${currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                                                {formatMoney(currentPrice)}
                                             </div>
                                             <div className={`font-mono text-xs mt-0.5 ${isUp ? 'text-positive' : 'text-negative'}`}>
                                                 {isUp ? "+" : ""}{priceChange24h.toFixed(2)}%

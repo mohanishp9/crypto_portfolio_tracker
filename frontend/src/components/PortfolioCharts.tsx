@@ -29,14 +29,18 @@ import {
 import { SortableDashboardWidget } from "./SortableDashboardWidget";
 import type { PortfolioStatsResponse } from "../types/portfolio.types";
 import { ChartSkeleton } from "./common/Skeleton";
+import { useCurrency } from "../context/CurrencyContext";
+import { usePrivacy } from "../context/PrivacyContext";
 
 // Modern Fintech Palette: Emerald, Cyan, Indigo, Violet, Rose
 const colors = ["#10b981", "#06b6d4", "#4f46e5", "#8b5cf6", "#f43f5e"];
 
-const currency = (value: number) =>
-    `$${value.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-
 const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsResponse; isLoading?: boolean }) => {
+    const { formatMoney } = useCurrency();
+    const { maskValue } = usePrivacy();
+
+    const formatChartCurrency = (value: number) =>
+        maskValue(formatMoney(value, { compact: true, minimumFractionDigits: 0, maximumFractionDigits: 0 }));
     if (isLoading) {
         return (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mt-8">
@@ -165,13 +169,13 @@ const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsR
                                         <YAxis 
                                             stroke="#a1a1aa" 
                                             tick={{ fontSize: 11, fill: '#71717a' }} 
-                                            tickFormatter={currency} 
+                                            tickFormatter={formatChartCurrency} 
                                             axisLine={false}
                                             tickLine={false}
                                             dx={-10}
                                         />
                                         <Tooltip 
-                                            formatter={(value: number) => currency(value)}
+                                            formatter={(value: number) => maskValue(formatMoney(value))}
                                             contentStyle={{ backgroundColor: 'var(--color-surface-primary)', borderColor: 'var(--color-border-primary)', color: 'var(--color-text-primary)', borderRadius: '4px' }}
                                             itemStyle={{ color: '#4f46e5', fontWeight: 600 }}
                                         />

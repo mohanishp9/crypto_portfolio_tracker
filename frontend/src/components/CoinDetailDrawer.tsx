@@ -1,6 +1,7 @@
 import { useGetCoinDetailQuery, useGetCoinChartQuery } from "../services/portfolioApi";
 import { X, ExternalLink } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { useCurrency } from "../context/CurrencyContext";
 
 const CoinDetailDrawer = ({
     coinId,
@@ -11,12 +12,12 @@ const CoinDetailDrawer = ({
 }) => {
     const { data, isLoading } = useGetCoinDetailQuery(coinId ?? "", { skip: !coinId });
     const { data: chartData, isLoading: chartLoading } = useGetCoinChartQuery({ coinId: coinId ?? "", days: 7 }, { skip: !coinId });
+    const { formatMoney } = useCurrency();
 
     if (!coinId) return null;
 
     const formatAxisDate = (ts: number) => new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     const formatTooltipDate = (ts: number) => new Date(ts).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    const fmtPrice = (n: number) => n >= 1 ? `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
 
     return (
         <div className="fixed inset-0 z-[100] flex justify-end bg-surface-primary/80 ">
@@ -53,7 +54,7 @@ const CoinDetailDrawer = ({
                             )}
                             <div>
                                 <div className="text-2xl font-semibold text-text-primary font-mono tracking-tight">
-                                    ${data.coin.currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                                    {formatMoney(data.coin.currentPrice)}
                                 </div>
                                 <div className={`text-sm font-mono mt-1 ${data.coin.priceChange24h >= 0 ? "text-positive" : "text-negative"}`}>
                                     {data.coin.priceChange24h >= 0 ? "+" : ""}
@@ -64,9 +65,9 @@ const CoinDetailDrawer = ({
 
                         <div className="grid grid-cols-2 gap-3">
                             <InfoBlock label="Market rank" value={data.coin.marketCapRank ? `#${data.coin.marketCapRank}` : "N/A"} />
-                            <InfoBlock label="Market cap" value={data.coin.marketCap ? `$${Math.round(data.coin.marketCap).toLocaleString()}` : "N/A"} />
-                            <InfoBlock label="24H high" value={data.coin.high24h ? `$${data.coin.high24h.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}` : "N/A"} />
-                            <InfoBlock label="24H low" value={data.coin.low24h ? `$${data.coin.low24h.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}` : "N/A"} />
+                            <InfoBlock label="Market cap" value={data.coin.marketCap ? formatMoney(data.coin.marketCap, { compact: true }) : "N/A"} />
+                            <InfoBlock label="24H high" value={data.coin.high24h ? formatMoney(data.coin.high24h) : "N/A"} />
+                            <InfoBlock label="24H low" value={data.coin.low24h ? formatMoney(data.coin.low24h) : "N/A"} />
                         </div>
 
                         {/* Chart Section */}
@@ -86,12 +87,12 @@ const CoinDetailDrawer = ({
                                                     </linearGradient>
                                                 </defs>
                                                 <XAxis dataKey="timestamp" tickFormatter={formatAxisDate} tick={{ fill: 'var(--color-text-tertiary)', fontSize: 11, fontFamily: 'var(--font-mono)' }} axisLine={false} tickLine={false} minTickGap={30} />
-                                                <YAxis tickFormatter={(val) => `$${val >= 1000 ? (val / 1000).toFixed(1) + 'K' : val}`} tick={{ fill: 'var(--color-text-tertiary)', fontSize: 11, fontFamily: 'var(--font-mono)' }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
+                                                <YAxis tickFormatter={(val) => formatMoney(Number(val), { compact: true, maximumFractionDigits: 2 })} tick={{ fill: 'var(--color-text-tertiary)', fontSize: 11, fontFamily: 'var(--font-mono)' }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
                                                 <Tooltip 
                                                     contentStyle={{ background: 'var(--color-surface-primary)', border: '1px solid var(--color-border-primary)', borderRadius: '4px', fontFamily: 'var(--font-mono)', fontSize: '0.7rem' }}
                                                     labelFormatter={(l) => formatTooltipDate(l as number)}
                                                     itemStyle={{ color: 'var(--color-text-primary)' }}
-                                                    formatter={(val: number) => [fmtPrice(val), 'Price']}
+                                                    formatter={(val: number) => [formatMoney(val), 'Price']}
                                                 />
                                                 <Area type="monotone" dataKey="price" stroke="#4f46e5" fillOpacity={1} fill="url(#drawerColorPrice)" strokeWidth={2} isAnimationActive={true} />
                                             </AreaChart>
