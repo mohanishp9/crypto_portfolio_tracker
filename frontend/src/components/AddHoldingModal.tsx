@@ -18,6 +18,7 @@ const AddHoldingModal = () => {
     const dispatch = useDispatch();
     const isOpen = useSelector((state: RootState) => state.portfolio.isAddModalOpen);
     const selectedTransaction = useSelector((state: RootState) => state.portfolio.selectedTransaction);
+    const prefillCoin = useSelector((state: RootState) => state.portfolio.prefillCoin);
     const isEditing = Boolean(selectedTransaction?._id);
     const [addTransaction, { isLoading: isAdding }] = useAddTransactionMutation();
     const [updateTransaction, { isLoading: isUpdating }] = useUpdateTransactionMutation();
@@ -58,6 +59,18 @@ const AddHoldingModal = () => {
                 timestamp: new Date(selectedTransaction.timestamp).toISOString().slice(0, 16),
             });
             setCoinInput(selectedTransaction.coinName);
+        } else if (prefillCoin) {
+            setFormData({
+                coinId: prefillCoin.coinId,
+                coinName: prefillCoin.coinName,
+                coinSymbol: prefillCoin.coinSymbol,
+                quantity: "",
+                price: prefillCoin.price ? String(prefillCoin.price) : "",
+                fee: "",
+                type: "BUY",
+                timestamp: new Date().toISOString().slice(0, 16),
+            });
+            setCoinInput(prefillCoin.coinName);
         } else {
             setFormData({
                 coinId: "",
@@ -73,7 +86,7 @@ const AddHoldingModal = () => {
         }
         setErrorMessage(null);
         setShowDropdown(false);
-    }, [isOpen, selectedTransaction]);
+    }, [isOpen, selectedTransaction, prefillCoin]);
 
     if (!isOpen) return null;
 

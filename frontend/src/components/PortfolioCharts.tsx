@@ -1,8 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useMemo } from "react";
 import {
     Area,
     AreaChart,
     CartesianGrid,
+    Line,
+    LineChart,
     Pie,
     PieChart,
     ResponsiveContainer,
@@ -10,6 +12,7 @@ import {
     XAxis,
     YAxis,
     Cell,
+    Legend,
 } from "recharts";
 import {
     DndContext,
@@ -31,6 +34,7 @@ import type { PortfolioStatsResponse } from "../types/portfolio.types";
 import { ChartSkeleton } from "./common/Skeleton";
 import { useCurrency } from "../context/CurrencyContext";
 import { usePrivacy } from "../context/PrivacyContext";
+import { useGetCoinChartQuery } from "../services/portfolioApi";
 
 // Modern Fintech Palette: Emerald, Cyan, Indigo, Violet, Rose
 const colors = ["#10b981", "#06b6d4", "#4f46e5", "#8b5cf6", "#f43f5e"];
@@ -38,9 +42,76 @@ const colors = ["#10b981", "#06b6d4", "#4f46e5", "#8b5cf6", "#f43f5e"];
 const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsResponse; isLoading?: boolean }) => {
     const { formatMoney } = useCurrency();
     const { maskValue } = usePrivacy();
+    const [perfMode, setPerfMode] = useState<"value" | "benchmark">("value");
+    const [chartOrder, setChartOrder] = useState<string[]>(() => {
+        try {
+            const saved = localStorage.getItem("charts_layout");
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed) && parsed.length === 2) return parsed;
+            }
+        } catch {
+            // Ignore parse error
+        }
+        return ["allocation", "performance"];
+    });
+
+    const { data: btcChartData, isFetching: btcLoading } = useGetCoinChartQuery(
+        { coinId: "bitcoin", days: 30 },
+        { skip: perfMode !== "benchmark" }
+    );
+
+    const sensors = useSensors(
+        useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+        useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+    );
+
+    const chartData = useMemo(
+        () =>
+            (statsData?.chart ?? []).map((point) => ({
+                ...point,
+                label: new Date(point.capturedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+            })),
+        [statsData?.chart]
+    );
+
+    const benchmarkData = useMemo(() => {
+        const btcPrices = btcChartData?.prices ?? [];
+        if (chartData.length < 2 || btcPrices.length === 0) return [];
+
+        const firstVal = chartData[0].currentValue;
+        if (firstVal <= 0) return [];
+
+        const findClosestBtcPrice = (targetMs: number) => {
+            let best = btcPrices[0];
+            let bestDiff = Math.abs(btcPrices[0].timestamp - targetMs);
+            for (const p of btcPrices) {
+                const diff = Math.abs(p.timestamp - targetMs);
+                if (diff < bestDiff) {
+                    best = p;
+                    bestDiff = diff;
+                }
+            }
+            return best.price;
+        };
+
+        const firstBtc = findClosestBtcPrice(new Date(chartData[0].capturedAt).getTime());
+        if (firstBtc <= 0) return [];
+
+        return chartData.map((point) => {
+            const pointMs = new Date(point.capturedAt).getTime();
+            const btcPrice = findClosestBtcPrice(pointMs);
+            return {
+                label: point.label,
+                portfolioPct: Number((((point.currentValue - firstVal) / firstVal) * 100).toFixed(2)),
+                btcPct: Number((((btcPrice - firstBtc) / firstBtc) * 100).toFixed(2)),
+            };
+        });
+    }, [chartData, btcChartData]);
 
     const formatChartCurrency = (value: number) =>
         maskValue(formatMoney(value, { compact: true, minimumFractionDigits: 0, maximumFractionDigits: 0 }));
+
     if (isLoading) {
         return (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mt-8">
@@ -54,30 +125,6 @@ const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsR
         name: item.coinSymbol.toUpperCase(),
         value: Number(item.allocationPercent.toFixed(2)),
     }));
-
-    const chartData = (statsData?.chart ?? []).map((point) => ({
-        ...point,
-        label: new Date(point.capturedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
-    }));
-
-    const [chartOrder, setChartOrder] = useState<string[]>(["allocation", "performance"]);
-
-    useEffect(() => {
-        const saved = localStorage.getItem("charts_layout");
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed) && parsed.length === 2) {
-                    setChartOrder(parsed);
-                }
-            } catch (e) {}
-        }
-    }, []);
-
-    const sensors = useSensors(
-        useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-        useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-    );
 
     const handleDragEnd = (event: DragEndEvent) => {
         const { active, over } = event;
@@ -140,14 +187,107 @@ const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsR
             return (
                 <SortableDashboardWidget key="performance" id="performance">
                     <div className="p-6 bg-surface-secondary border border-border-primary rounded-sm shadow-sm h-full">
-                        <p className="text-xs font-medium text-text-tertiary">
-                            Performance
-                        </p>
-                        <h3 className="font-semibold text-lg text-text-primary tracking-tight mt-2">
-                            Value Over Time
-                        </h3>
+                        <div className="flex items-start justify-between gap-2">
+                            <div>
+                                <p className="text-xs font-medium text-text-tertiary">
+                                    Performance
+                                </p>
+                                <h3 className="font-semibold text-lg text-text-primary tracking-tight mt-2">
+                                    {perfMode === "value" ? "Value Over Time" : "Return vs Bitcoin (BTC)"}
+                                </h3>
+                            </div>
+                            <div className="flex items-center bg-surface-primary border border-border-primary rounded-sm p-0.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => setPerfMode("value")}
+                                    className={`px-2.5 py-1 text-xs font-medium rounded-sm transition-colors ${
+                                        perfMode === "value"
+                                            ? "bg-accent text-white"
+                                            : "text-text-tertiary hover:text-text-primary"
+                                    }`}
+                                >
+                                    Value
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setPerfMode("benchmark")}
+                                    className={`px-2.5 py-1 text-xs font-medium rounded-sm transition-colors ${
+                                        perfMode === "benchmark"
+                                            ? "bg-accent text-white"
+                                            : "text-text-tertiary hover:text-text-primary"
+                                    }`}
+                                >
+                                    % vs BTC
+                                </button>
+                            </div>
+                        </div>
                         <div className="h-72 mt-6 overflow-x-auto custom-scrollbar">
-                            {chartData.length > 0 ? (
+                            {perfMode === "benchmark" ? (
+                                btcLoading ? (
+                                    <div className="h-full flex items-center justify-center text-sm text-text-tertiary animate-pulse">
+                                        Loading Bitcoin benchmark...
+                                    </div>
+                                ) : benchmarkData.length >= 2 ? (
+                                    <div className="min-w-[550px] h-full">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <LineChart data={benchmarkData}>
+                                                <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
+                                                <XAxis
+                                                    dataKey="label"
+                                                    stroke="#a1a1aa"
+                                                    tick={{ fontSize: 11, fill: "#71717a" }}
+                                                    axisLine={false}
+                                                    tickLine={false}
+                                                    dy={10}
+                                                />
+                                                <YAxis
+                                                    stroke="#a1a1aa"
+                                                    tick={{ fontSize: 11, fill: "#71717a" }}
+                                                    tickFormatter={(val) => `${Number(val) >= 0 ? "+" : ""}${val}%`}
+                                                    axisLine={false}
+                                                    tickLine={false}
+                                                    dx={-10}
+                                                />
+                                                <Tooltip
+                                                    formatter={(val: number, name: string) => [
+                                                        `${val >= 0 ? "+" : ""}${val.toFixed(2)}%`,
+                                                        name === "portfolioPct" ? "Your Portfolio" : "Bitcoin (BTC)",
+                                                    ]}
+                                                    contentStyle={{
+                                                        backgroundColor: "var(--color-surface-primary)",
+                                                        borderColor: "var(--color-border-primary)",
+                                                        color: "var(--color-text-primary)",
+                                                        borderRadius: "4px",
+                                                    }}
+                                                />
+                                                <Legend
+                                                    formatter={(value) => (value === "portfolioPct" ? "Your Portfolio" : "Bitcoin (BTC)")}
+                                                    wrapperStyle={{ fontSize: "12px" }}
+                                                />
+                                                <Line
+                                                    type="monotone"
+                                                    dataKey="portfolioPct"
+                                                    stroke="#4f46e5"
+                                                    strokeWidth={2}
+                                                    dot={false}
+                                                />
+                                                <Line
+                                                    type="monotone"
+                                                    dataKey="btcPct"
+                                                    stroke="#f59e0b"
+                                                    strokeWidth={2}
+                                                    strokeDasharray="4 4"
+                                                    dot={false}
+                                                />
+                                            </LineChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                ) : (
+                                    <div className="h-full flex items-center justify-center text-sm text-text-tertiary text-center px-4">
+                                        At least 2 portfolio snapshots are needed to benchmark against BTC.
+                                    </div>
+                                )
+                            ) : chartData.length > 0 ? (
                                 <div className="min-w-[550px] h-full">
                                     <ResponsiveContainer width="100%" height="100%">
                                         <AreaChart data={chartData}>

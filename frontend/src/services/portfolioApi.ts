@@ -9,6 +9,7 @@ import type {
     CoinDetailResponse,
     CoinChartResponse,
     FxRatesResponse,
+    MarketOverviewResponse,
     NotificationsResponse,
     PortfolioMutationResponse,
     PortfolioStatsResponse,
@@ -69,7 +70,11 @@ export const portfolioApi = createApi({
             transformResponse: (response: { success: boolean; coins: CoinSearchResult[] }) => response.coins,
         }),
         getTopCoins: builder.query<{ success: boolean; coins: TopCoin[]; lastUpdated: string; stale: boolean; staleReason?: string }, void>({
-            query: () => "/market/top?limit=10",
+            query: () => "/market/top?limit=100",
+            providesTags: ["Market"],
+        }),
+        getMarketOverview: builder.query<MarketOverviewResponse, void>({
+            query: () => "/market/overview",
             providesTags: ["Market"],
         }),
         getCoinDetail: builder.query<CoinDetailResponse, string>({
@@ -195,6 +200,7 @@ export const {
     useGetCoinDetailQuery,
     useGetCoinChartQuery,
     useGetFxRatesQuery,
+    useGetMarketOverviewQuery,
     useGetNotificationsQuery,
     useGetPortfolioStatsQuery,
     useGetPortfolioAnalyticsQuery,

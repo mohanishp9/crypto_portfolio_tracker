@@ -21,6 +21,7 @@ import AddHoldingModal from "../components/AddHoldingModal";
 import DeleteConfirmModal from "../components/DeleteConfirmModal";
 import PortfolioCharts from "../components/PortfolioCharts";
 import PortfolioAnalytics from "../components/PortfolioAnalytics";
+import MarketSentimentCard from "../components/MarketSentimentCard";
 import MarketStaleBanner from "../components/MarketStaleBanner";
 import WatchlistPanel from "../components/WatchlistPanel";
 import AlertsPanel from "../components/AlertsPanel";
@@ -313,6 +314,7 @@ const Dashboard = () => {
         <PortfolioStats statsData={statsData} isLoading={statsLoading} />
         <PortfolioCharts statsData={statsData} isLoading={statsLoading} />
         <PortfolioAnalytics />
+        <MarketSentimentCard onSelectCoin={setSelectedCoinId} />
 
         <div className="grid grid-cols-1 xl:grid-cols-[1.8fr_1fr] gap-6 mt-8">
           <div className="space-y-6 min-w-0">

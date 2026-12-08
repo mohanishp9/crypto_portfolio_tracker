@@ -162,7 +162,8 @@ export const getTopCoins = async (limit: number): Promise<CachedResponse<MarketC
                             order: "market_cap_desc",
                             per_page: 100,
                             page: 1,
-                            sparkline: false,
+                            sparkline: true,
+                            price_change_percentage: "1h,24h,7d",
                         },
                     });
                     return response.data;
@@ -201,7 +202,8 @@ export const getTopCoins = async (limit: number): Promise<CachedResponse<MarketC
                         order: "market_cap_desc",
                         per_page: limit,
                         page: 1,
-                        sparkline: false,
+                        sparkline: true,
+                        price_change_percentage: "1h,24h,7d",
                     },
                 });
                 return response.data;
@@ -249,10 +251,17 @@ export const getCoinDetail = async (coinId: string): Promise<CachedResponse<Coin
                     homepage: data.links?.homepage?.[0],
                     currentPrice: data.market_data?.current_price?.usd ?? 0,
                     priceChange24h: data.market_data?.price_change_percentage_24h ?? 0,
+                    priceChange7d: data.market_data?.price_change_percentage_7d,
+                    priceChange30d: data.market_data?.price_change_percentage_30d,
                     marketCapRank: data.market_cap_rank,
                     marketCap: data.market_data?.market_cap?.usd,
+                    totalVolume: data.market_data?.total_volume?.usd,
                     high24h: data.market_data?.high_24h?.usd,
                     low24h: data.market_data?.low_24h?.usd,
+                    ath: data.market_data?.ath?.usd,
+                    athChangePercentage: data.market_data?.ath_change_percentage?.usd,
+                    circulatingSupply: data.market_data?.circulating_supply,
+                    maxSupply: data.market_data?.max_supply,
                 };
             }
         );
@@ -292,11 +301,12 @@ export const getGlobalData = async (): Promise<CachedResponse<any>> => {
 
 export const getCoinMarketChart = async (coinId: string, days: number = 7): Promise<CachedResponse<any>> => {
     const key = `marketChart:${coinId}:${days}`;
+    const ttlMs = days <= 7 ? TTL.marketChart : days <= 90 ? 1000 * 60 * 60 : 1000 * 60 * 60 * 6;
 
     try {
         const result = await getCachedOrFetch<any>(
             key,
-            { ttlMs: TTL.marketChart, staleTtlMs: TTL.staleGrace },
+            { ttlMs, staleTtlMs: TTL.staleGrace },
             async () => {
                 const response = await coinGeckoApi.get(`/coins/${coinId}/market_chart`, {
                     params: {

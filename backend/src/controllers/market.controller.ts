@@ -1,6 +1,7 @@
 import { asyncHandler } from "../utils/asyncHandler";
 import { getCoinDetail, getTopCoins, getGlobalData, getCoinMarketChart } from "../services/coinGecko.service";
 import { getFxRates } from "../services/fx.service";
+import { getMarketOverview } from "../services/sentiment.service";
 import { Request, Response } from "express";
 
 export const getTopCoinsController = asyncHandler(async (req: Request, res: Response) => {
@@ -55,5 +56,13 @@ export const getFxRatesController = asyncHandler(async (_req: Request, res: Resp
     res.status(200).json({
         success: true,
         ...fx,
+    });
+});
+
+export const getMarketOverviewController = asyncHandler(async (_req: Request, res: Response) => {
+    const overview = await getMarketOverview();
+    res.status(200).json({
+        success: true,
+        ...overview,
     });
 });
