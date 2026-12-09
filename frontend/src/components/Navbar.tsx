@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { User, LayoutDashboard, Activity, Sun, Moon, Eye, EyeOff, Search } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { usePrivacy } from "../context/PrivacyContext";
@@ -15,6 +15,8 @@ interface NavbarProps {
 
 const Navbar = ({ email, handleLogout, isLoggingOut, onSelectCoin }: NavbarProps) => {
     const navigate = useNavigate();
+    const location = useLocation();
+    const isOnDashboard = location.pathname === "/dashboard";
     const { theme, toggleTheme } = useTheme();
     const { isPrivacyMode, togglePrivacy } = usePrivacy();
     const { currency, setCurrency } = useCurrency();
@@ -105,14 +107,16 @@ const Navbar = ({ email, handleLogout, isLoggingOut, onSelectCoin }: NavbarProps
                             {theme === 'dark' ? <Sun size={18} strokeWidth={1.5} /> : <Moon size={18} strokeWidth={1.5} />}
                         </button>
 
-                        {/* Dashboard button */}
-                        <button
-                            onClick={() => navigate("/dashboard")}
-                            title="View dashboard"
-                            className="p-2 rounded-sm text-text-secondary hover:text-text-primary hover:bg-surface-tertiary transition-colors"
-                        >
-                            <LayoutDashboard size={18} strokeWidth={1.5} />
-                        </button>
+                        {/* Dashboard button (hidden when already on dashboard) */}
+                        {!isOnDashboard && (
+                            <button
+                                onClick={() => navigate("/dashboard")}
+                                title="View dashboard"
+                                className="p-2 rounded-sm text-text-secondary hover:text-text-primary hover:bg-surface-tertiary transition-colors"
+                            >
+                                <LayoutDashboard size={18} strokeWidth={1.5} />
+                            </button>
+                        )}
 
                         {/* Profile button */}
                         <button

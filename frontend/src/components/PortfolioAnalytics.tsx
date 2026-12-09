@@ -45,6 +45,9 @@ const PortfolioAnalytics = () => {
                 console.error("Failed to parse saved layout", e);
             }
         }
+        const onReset = () => setCardOrder(DEFAULT_ORDER);
+        window.addEventListener("cyphersight:reset-layout", onReset);
+        return () => window.removeEventListener("cyphersight:reset-layout", onReset);
     }, []);
 
     const sensors = useSensors(

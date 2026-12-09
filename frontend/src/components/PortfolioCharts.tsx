@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
     Area,
     AreaChart,
@@ -65,6 +65,12 @@ const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsR
         useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
         useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
     );
+
+    useEffect(() => {
+        const onReset = () => setChartOrder(["allocation", "performance"]);
+        window.addEventListener("cyphersight:reset-layout", onReset);
+        return () => window.removeEventListener("cyphersight:reset-layout", onReset);
+    }, []);
 
     const chartData = useMemo(
         () =>

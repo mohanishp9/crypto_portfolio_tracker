@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import toast from "react-hot-toast";
+import { RotateCcw } from "lucide-react";
 import useDebounce from "../hooks/useDebounce";
 import { useGetCurrentUserQuery, useLogoutMutation } from "../services/authApi";
 import type { RootState } from "../app/store";
@@ -190,6 +192,22 @@ const Dashboard = () => {
     }
   };
 
+  const handleResetLayout = () => {
+    for (const key of [
+      "main_layout",
+      "sidebar_layout",
+      "stats_layout",
+      "charts_layout",
+      "portfolio_metrics_layout",
+    ]) {
+      localStorage.removeItem(key);
+    }
+    setMainOrder(DEFAULT_MAIN);
+    setSidebarOrder(DEFAULT_SIDEBAR);
+    window.dispatchEvent(new CustomEvent("cyphersight:reset-layout"));
+    toast.success("Dashboard layout restored to default");
+  };
+
   const renderMainWidget = (id: string) => {
     switch (id) {
       case "holdings":
@@ -322,6 +340,15 @@ const Dashboard = () => {
               onClick={() => setIsShareOpen(true)}
             >
               Share
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={handleResetLayout}
+              title="Reset drag-and-drop widget positions"
+            >
+              <RotateCcw size={14} className="mr-1.5 inline" />
+              Reset layout
             </Button>
           </div>
           <PortfolioSwitcher />
