@@ -8,6 +8,7 @@ import {
     useSearchCoinsQuery,
     useUpdateTransactionMutation,
     useGetPortfolioStatsQuery,
+    useGetPortfoliosQuery,
 } from "../services/portfolioApi";
 import { clearSelectedTransaction, closeAddModal } from "../features/portfolio/portfolioSlice";
 import type { TransactionType } from "../types/portfolio.types";
@@ -19,11 +20,13 @@ const AddHoldingModal = () => {
     const isOpen = useSelector((state: RootState) => state.portfolio.isAddModalOpen);
     const selectedTransaction = useSelector((state: RootState) => state.portfolio.selectedTransaction);
     const prefillCoin = useSelector((state: RootState) => state.portfolio.prefillCoin);
+    const activePortfolioId = useSelector((state: RootState) => state.portfolio.activePortfolioId);
     const isEditing = Boolean(selectedTransaction?._id);
     const [addTransaction, { isLoading: isAdding }] = useAddTransactionMutation();
     const [updateTransaction, { isLoading: isUpdating }] = useUpdateTransactionMutation();
     const posthog = usePostHog();
-    const { data: statsData } = useGetPortfolioStatsQuery();
+    const { data: statsData } = useGetPortfolioStatsQuery(activePortfolioId);
+    const { data: portfoliosData } = useGetPortfoliosQuery(undefined, { skip: !isOpen });
 
     const [coinInput, setCoinInput] = useState("");
     const [showDropdown, setShowDropdown] = useState(false);
@@ -41,11 +44,17 @@ const AddHoldingModal = () => {
         fee: "",
         type: "BUY" as TransactionType,
         timestamp: new Date().toISOString().slice(0, 16),
+        portfolioId: "",
     });
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     useEffect(() => {
         if (!isOpen) return;
+
+        const defaultTargetPortfolio =
+            activePortfolioId !== "all"
+                ? activePortfolioId
+                : (portfoliosData?.portfolios.find((p) => p.isDefault)?._id ?? "");
 
         if (selectedTransaction) {
             setFormData({
@@ -57,6 +66,7 @@ const AddHoldingModal = () => {
                 fee: String(selectedTransaction.fee ?? 0),
                 type: selectedTransaction.type,
                 timestamp: new Date(selectedTransaction.timestamp).toISOString().slice(0, 16),
+                portfolioId: defaultTargetPortfolio,
             });
             setCoinInput(selectedTransaction.coinName);
         } else if (prefillCoin) {
@@ -69,6 +79,7 @@ const AddHoldingModal = () => {
                 fee: "",
                 type: "BUY",
                 timestamp: new Date().toISOString().slice(0, 16),
+                portfolioId: defaultTargetPortfolio,
             });
             setCoinInput(prefillCoin.coinName);
         } else {
@@ -81,12 +92,13 @@ const AddHoldingModal = () => {
                 fee: "",
                 type: "BUY",
                 timestamp: new Date().toISOString().slice(0, 16),
+                portfolioId: defaultTargetPortfolio,
             });
             setCoinInput("");
         }
         setErrorMessage(null);
         setShowDropdown(false);
-    }, [isOpen, selectedTransaction, prefillCoin]);
+    }, [isOpen, selectedTransaction, prefillCoin, activePortfolioId]);
 
     if (!isOpen) return null;
 
@@ -113,11 +125,15 @@ const AddHoldingModal = () => {
         setErrorMessage(null);
 
         const payload = {
-            ...formData,
+            coinId: formData.coinId,
+            coinName: formData.coinName,
+            coinSymbol: formData.coinSymbol,
+            type: formData.type,
             quantity: Number(formData.quantity),
             price: Number(formData.price),
             fee: formData.fee ? Number(formData.fee) : 0,
             timestamp: new Date(formData.timestamp).toISOString(),
+            ...(formData.portfolioId ? { portfolioId: formData.portfolioId } : {}),
         };
 
         if (!payload.coinId || payload.quantity <= 0 || payload.price <= 0) {
@@ -164,6 +180,22 @@ const AddHoldingModal = () => {
                 </div>
 
                 <form onSubmit={handleSubmit} className="px-8 py-7 space-y-6">
+                    {!isEditing && (portfoliosData?.portfolios?.length ?? 0) > 1 && (
+                        <div>
+                            <label className="block text-xs font-medium text-text-tertiary mb-2 font-semibold">Portfolio / Wallet</label>
+                            <select
+                                value={formData.portfolioId}
+                                onChange={(e) => setFormData((prev) => ({ ...prev, portfolioId: e.target.value }))}
+                                className="w-full bg-surface-primary border border-border-primary text-text-primary text-sm py-2.5 px-3 rounded-sm focus:outline-none focus:border-accent transition-colors"
+                            >
+                                {portfoliosData?.portfolios.map((p) => (
+                                    <option key={p._id} value={p._id}>
+                                        {p.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
                     <div className="relative z-20">
                         <label className="block text-xs font-medium text-text-tertiary mb-2 font-semibold">Coin</label>
                         <div className="relative">

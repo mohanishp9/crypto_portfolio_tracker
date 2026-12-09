@@ -10,6 +10,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import AuthLoader from './components/AuthLoader';
 import TermsOfService from './pages/TermsOfService';
 import PrivacyPolicy from './pages/PrivacyPolicy';
+import SharedPortfolio from './pages/SharedPortfolio';
 import CommandPalette from './components/CommandPalette';
 
 
@@ -27,6 +28,7 @@ function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/terms" element={<TermsOfService />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/share/:shareId" element={<SharedPortfolio />} />
         <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
       </Routes>

@@ -9,6 +9,7 @@ export const addTransactionSchema = z.object({
     price: z.number().positive("Buy price must be greater than 0"),
     fee: z.number().optional(),
     timestamp: z.coerce.date().optional(),
+    portfolioId: z.string().optional(),
 }).strict();
 
 export const updateTransactionSchema = addTransactionSchema.extend({
@@ -35,6 +36,12 @@ export const updatePriceAlertSchema = priceAlertSchema.partial().strict();
 export const importTransactionsSchema = z.object({
     csv: z.string().min(1, "CSV is required"),
     previewOnly: z.boolean().optional(),
+    portfolioId: z.string().optional(),
+}).strict();
+
+export const portfolioSchema = z.object({
+    name: z.string().trim().min(1, "Portfolio name is required").max(40, "Name too long"),
+    description: z.string().trim().max(120, "Description too long").optional(),
 }).strict();
 
 /* Types */

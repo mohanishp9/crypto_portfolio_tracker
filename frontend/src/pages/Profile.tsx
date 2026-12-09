@@ -14,6 +14,7 @@ import { useDispatch } from "react-redux";
 import { logout as logoutAction } from "../features/auth/authSlice";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import SharePortfolioCard from "../components/SharePortfolioCard";
 import { User, Wallet, Hash, ActivitySquare, Shield, Key, AlertTriangle, CheckCircle, XCircle, Eye, EyeOff, Activity } from "lucide-react";
 import toast from "react-hot-toast";
 import useDebounce from "../hooks/useDebounce";
@@ -302,6 +303,9 @@ const Profile = () => {
                                     </p>
                                 </div>
                             </div>
+                        </div>
+                        <div className="md:col-span-2">
+                            <SharePortfolioCard />
                         </div>
                     </div>
                 )}

@@ -22,6 +22,9 @@ import DeleteConfirmModal from "../components/DeleteConfirmModal";
 import PortfolioCharts from "../components/PortfolioCharts";
 import PortfolioAnalytics from "../components/PortfolioAnalytics";
 import MarketSentimentCard from "../components/MarketSentimentCard";
+import PortfolioSwitcher from "../components/PortfolioSwitcher";
+import PortfolioToolsModal from "../components/PortfolioToolsModal";
+import SharePortfolioCard from "../components/SharePortfolioCard";
 import MarketStaleBanner from "../components/MarketStaleBanner";
 import WatchlistPanel from "../components/WatchlistPanel";
 import AlertsPanel from "../components/AlertsPanel";
@@ -76,13 +79,15 @@ const Dashboard = () => {
   }, []);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [isToolsOpen, setIsToolsOpen] = useState(false);
+  const [isShareOpen, setIsShareOpen] = useState(false);
   const debouncedSearch = useDebounce(search, 300);
 
   useEffect(() => {
     setPage(1);
   }, [debouncedSearch]);
 
-  const { isAddModalOpen, isDeleteModalOpen } = useSelector((state: RootState) => state.portfolio);
+  const { isAddModalOpen, isDeleteModalOpen, activePortfolioId } = useSelector((state: RootState) => state.portfolio);
   const {
     transactionsData,
     statsData,
@@ -295,14 +300,31 @@ const Dashboard = () => {
           </p>
         </Card>
 
-        <div className="flex flex-wrap gap-3 mb-6">
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => dispatch(openAddModal())}
-          >
-            Add transaction
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => dispatch(openAddModal())}
+            >
+              Add transaction
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setIsToolsOpen(true)}
+            >
+              Tools &amp; Simulators
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => setIsShareOpen(true)}
+            >
+              Share
+            </Button>
+          </div>
+          <PortfolioSwitcher />
         </div>
 
         <MarketStaleBanner
@@ -349,6 +371,31 @@ const Dashboard = () => {
 
       {isAddModalOpen && <AddHoldingModal />}
       {isDeleteModalOpen && <DeleteConfirmModal />}
+      <PortfolioToolsModal
+        isOpen={isToolsOpen}
+        onClose={() => setIsToolsOpen(false)}
+        statsData={statsData}
+        activePortfolioId={activePortfolioId}
+      />
+      {isShareOpen && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center px-4 bg-surface-primary/80"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setIsShareOpen(false);
+          }}
+        >
+          <div className="w-full max-w-lg relative">
+            <SharePortfolioCard />
+            <button
+              type="button"
+              onClick={() => setIsShareOpen(false)}
+              className="mt-2 w-full py-2 text-xs text-text-secondary hover:text-text-primary bg-surface-secondary border border-border-primary rounded-sm"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
       <CoinDetailDrawer coinId={selectedCoinId} onClose={() => setSelectedCoinId(null)} />
     </div>
   );

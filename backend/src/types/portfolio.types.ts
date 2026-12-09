@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 export interface ITransaction {
     _id?: Types.ObjectId | string;
     user?: Types.ObjectId;
+    portfolio?: Types.ObjectId;
     coinId: string;
     coinSymbol: string;
     coinName: string;
