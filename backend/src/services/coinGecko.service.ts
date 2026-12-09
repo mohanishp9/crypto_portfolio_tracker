@@ -13,8 +13,8 @@ import { getCachedOrFetch, getPersistentCache } from "./cache.service";
 const TTL = {
     prices: 60_000,
     topCoins: 120_000,
-    search: 300_000,
-    coinDetail: 300_000,
+    search: 1_800_000, // 30m — search metadata rarely changes
+    coinDetail: 1_800_000, // 30m — live prices update via topCoins & WebSocket
     global: 300_000,
     marketChart: 300_000,
     staleGrace: 1000 * 60 * 60 * 6,

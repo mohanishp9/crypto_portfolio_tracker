@@ -99,6 +99,10 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
                 }
             } catch (e) {}
         }
+
+        const onReset = () => setStatsOrder(DEFAULT_STATS_ORDER);
+        window.addEventListener("cyphersight:reset-layout", onReset);
+        return () => window.removeEventListener("cyphersight:reset-layout", onReset);
     }, []);
 
     const sensors = useSensors(
