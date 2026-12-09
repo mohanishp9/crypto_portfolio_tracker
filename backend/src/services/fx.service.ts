@@ -3,7 +3,8 @@ import { redis } from "../config/redis";
 import { getCachedOrFetch } from "./cache.service";
 import { getCurrentPrice } from "./coinGecko.service";
 
-export type SupportedCurrency = "USD" | "EUR" | "INR" | "GBP" | "BTC" | "ETH";
+export type FiatCurrency = "USD" | "EUR" | "INR" | "GBP";
+export type SupportedCurrency = FiatCurrency | "BTC" | "ETH";
 
 export interface FxRatesResponse {
     base: "USD";
@@ -124,4 +125,68 @@ export const getFxRates = async (): Promise<FxRatesResponse> => {
         lastUpdated,
         stale,
     };
+};
+
+const HIST_TTL_MS = 365 * 24 * 60 * 60 * 1000; // Historical daily FX never changes
+
+/**
+ * Returns the USD -> currency exchange rate for a given transaction date.
+ * Uses Frankfurter historical ECB rates for past dates (cached permanently in ApiCache)
+ * and live cached rates for today/future dates. Never throws — falls back to live rates.
+ */
+export const getHistoricalFiatRate = async (
+    date: Date,
+    currency: FiatCurrency
+): Promise<number> => {
+    if (currency === "USD") {
+        return 1;
+    }
+
+    const parsedDate = Number.isNaN(date.getTime()) ? new Date() : date;
+    const dateStr = parsedDate.toISOString().split("T")[0];
+    const todayStr = new Date().toISOString().split("T")[0];
+
+    // Today or future timestamps use current cached FX rates
+    if (dateStr >= todayStr) {
+        const live = await getFxRates();
+        const rate = live.rates[currency];
+        return rate > 0 ? rate : FALLBACK_FIAT_RATES[currency];
+    }
+
+    const cacheKey = `fx:hist:${dateStr}`;
+    try {
+        const result = await getCachedOrFetch<{ EUR: number; INR: number; GBP: number }>(
+            cacheKey,
+            { ttlMs: HIST_TTL_MS, staleTtlMs: HIST_TTL_MS },
+            async () => {
+                // Frankfurter supports daily ECB rates back to 1999; weekend dates resolve to prior Friday
+                const response = await axios.get<{ rates: { EUR?: number; INR?: number; GBP?: number } }>(
+                    `https://api.frankfurter.app/${dateStr}`,
+                    {
+                        params: { from: "USD", to: "EUR,INR,GBP" },
+                        timeout: 5000,
+                    }
+                );
+                const r = response.data?.rates;
+                if (!r || typeof r.EUR !== "number" || typeof r.INR !== "number" || typeof r.GBP !== "number") {
+                    throw new Error(`Invalid historical FX payload for ${dateStr}`);
+                }
+                return { EUR: r.EUR, INR: r.INR, GBP: r.GBP };
+            }
+        );
+
+        const rate = result.data?.[currency];
+        if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
+            return rate;
+        }
+    } catch (err: unknown) {
+        console.warn(
+            `[FX Service] Historical FX lookup failed for ${dateStr} (${currency}), falling back to live rate:`,
+            err instanceof Error ? err.message : err
+        );
+    }
+
+    const live = await getFxRates();
+    const fallbackRate = live.rates[currency];
+    return fallbackRate > 0 ? fallbackRate : FALLBACK_FIAT_RATES[currency];
 };

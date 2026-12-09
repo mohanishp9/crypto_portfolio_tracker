@@ -8,6 +8,7 @@ import {
 import { asyncHandler } from "../utils/asyncHandler";
 import { searchCoins } from "../services/coinGecko.service";
 import { generateTaxReport, TaxMethod } from "../services/tax.service";
+import { getHistoricalFiatRate, type FiatCurrency } from "../services/fx.service";
 import User from "../models/User.model";
 import {
     getPortfolioStatsForUser,
@@ -27,6 +28,8 @@ const ensureUserId = (req: Request) => {
     return userId;
 };
 
+const VALID_FIAT = new Set<FiatCurrency>(["USD", "EUR", "INR", "GBP"]);
+
 const parseCsvTransactions = (csv: string) => {
     const lines = csv.trim().split(/\r?\n/).filter(Boolean);
     if (lines.length < 2) {
@@ -42,11 +45,14 @@ const parseCsvTransactions = (csv: string) => {
         }
     }
 
-    const getValue = (row: string[], field: string) => row[headers.indexOf(field)]?.trim() || "";
+    const getValue = (row: string[], field: string) => {
+        const idx = headers.indexOf(field);
+        return idx >= 0 ? (row[idx]?.trim() || "") : "";
+    };
 
     return lines.slice(1).map((line) => {
         const row = line.split(",").map((part) => part.trim());
-        return addTransactionSchema.parse({
+        const base = addTransactionSchema.parse({
             coinId: getValue(row, "coinid"),
             coinName: getValue(row, "coinname"),
             coinSymbol: getValue(row, "coinsymbol"),
@@ -56,6 +62,24 @@ const parseCsvTransactions = (csv: string) => {
             fee: getValue(row, "fee") ? Number(getValue(row, "fee")) : 0,
             timestamp: getValue(row, "timestamp") || undefined,
         });
+
+        const rawCurrency = (getValue(row, "originalcurrency") || getValue(row, "currency")).toUpperCase();
+        const originalCurrency: FiatCurrency = VALID_FIAT.has(rawCurrency as FiatCurrency)
+            ? (rawCurrency as FiatCurrency)
+            : "USD";
+
+        const rawOrigPrice = Number(getValue(row, "originalprice"));
+        const rawOrigFeeStr = getValue(row, "originalfee");
+        const rawOrigFee = rawOrigFeeStr !== "" ? Number(rawOrigFeeStr) : undefined;
+        const rawFxRate = Number(getValue(row, "fxrateattx"));
+
+        return {
+            ...base,
+            originalCurrency,
+            originalPrice: Number.isFinite(rawOrigPrice) && rawOrigPrice > 0 ? rawOrigPrice : undefined,
+            originalFee: rawOrigFee !== undefined && Number.isFinite(rawOrigFee) && rawOrigFee >= 0 ? rawOrigFee : undefined,
+            fxRateAtTx: Number.isFinite(rawFxRate) && rawFxRate > 0 ? rawFxRate : undefined,
+        };
     });
 };
 
@@ -73,18 +97,61 @@ const getPortfolioController = asyncHandler(async (req: Request, res: Response) 
     });
 });
 
+const normalizeFiatFields = async (
+    price: number,
+    fee: number | undefined,
+    currency: FiatCurrency | undefined,
+    timestamp: Date
+) => {
+    const entryCurrency: FiatCurrency = currency ?? "USD";
+    const safeFee = fee ?? 0;
+
+    if (entryCurrency === "USD") {
+        return {
+            price,
+            fee: safeFee,
+            originalCurrency: "USD" as FiatCurrency,
+            originalPrice: price,
+            originalFee: safeFee,
+            fxRateAtTx: 1,
+        };
+    }
+
+    const fxRateAtTx = await getHistoricalFiatRate(timestamp, entryCurrency);
+    return {
+        price: price / fxRateAtTx,
+        fee: safeFee / fxRateAtTx,
+        originalCurrency: entryCurrency,
+        originalPrice: price,
+        originalFee: safeFee,
+        fxRateAtTx,
+    };
+};
+
 const addTransactionController = asyncHandler(async (req: Request, res: Response) => {
     const userId = ensureUserId(req);
-    const { portfolioId, ...payload } = addTransactionSchema.parse(req.body);
+    const { portfolioId, currency, ...payload } = addTransactionSchema.parse(req.body);
     const targetPortfolioId = await resolveTargetPortfolioId(userId, portfolioId);
+    const txDate = payload.timestamp ?? new Date();
+    const fiat = await normalizeFiatFields(payload.price, payload.fee, currency, txDate);
 
-    await validateTransactionTimeline(userId, payload, undefined, String(targetPortfolioId));
+    const normalizedPayload = {
+        ...payload,
+        price: fiat.price,
+        fee: fiat.fee,
+        timestamp: txDate,
+    };
+
+    await validateTransactionTimeline(userId, normalizedPayload, undefined, String(targetPortfolioId));
 
     const transaction = await Transaction.create({
         user: userId,
         portfolio: targetPortfolioId,
-        ...payload,
-        timestamp: payload.timestamp ?? new Date(),
+        ...normalizedPayload,
+        originalCurrency: fiat.originalCurrency,
+        originalPrice: fiat.originalPrice,
+        originalFee: fiat.originalFee,
+        fxRateAtTx: fiat.fxRateAtTx,
     });
 
     res.status(201).json({
@@ -95,7 +162,7 @@ const addTransactionController = asyncHandler(async (req: Request, res: Response
 
 const updateTransactionController = asyncHandler(async (req: Request, res: Response) => {
     const userId = ensureUserId(req);
-    const { portfolioId, ...payload } = updateTransactionSchema.parse(req.body);
+    const { portfolioId, currency, ...payload } = updateTransactionSchema.parse(req.body);
 
     const existing = await Transaction.findOne({ _id: req.params.id, user: userId }).lean();
     if (!existing) {
@@ -107,9 +174,18 @@ const updateTransactionController = asyncHandler(async (req: Request, res: Respo
         ? await resolveTargetPortfolioId(userId, portfolioId)
         : existing.portfolio;
 
+    const txDate = payload.timestamp ?? new Date();
+    const fiat = await normalizeFiatFields(payload.price, payload.fee, currency, txDate);
+    const normalizedPayload = {
+        ...payload,
+        price: fiat.price,
+        fee: fiat.fee,
+        timestamp: txDate,
+    };
+
     await validateTransactionTimeline(
         userId,
-        payload,
+        normalizedPayload,
         req.params.id,
         targetPortfolioId ? String(targetPortfolioId) : undefined
     );
@@ -117,9 +193,12 @@ const updateTransactionController = asyncHandler(async (req: Request, res: Respo
     const transaction = await Transaction.findOneAndUpdate(
         { _id: req.params.id, user: userId },
         {
-            ...payload,
+            ...normalizedPayload,
+            originalCurrency: fiat.originalCurrency,
+            originalPrice: fiat.originalPrice,
+            originalFee: fiat.originalFee,
+            fxRateAtTx: fiat.fxRateAtTx,
             ...(targetPortfolioId ? { portfolio: targetPortfolioId } : {}),
-            timestamp: payload.timestamp ?? new Date(),
         },
         { new: true, runValidators: true }
     );
@@ -173,7 +252,7 @@ const exportTransactionsController = asyncHandler(async (req: Request, res: Resp
     const portfolioId = (req.query.portfolioId as string) || undefined;
     const transactions = await getAllUserTransactions(userId, portfolioId);
     const rows = [
-        "coinId,coinName,coinSymbol,type,quantity,price,fee,timestamp",
+        "coinId,coinName,coinSymbol,type,quantity,price,fee,timestamp,originalCurrency,originalPrice,originalFee,fxRateAtTx",
         ...transactions.map((tx) => [
             tx.coinId,
             tx.coinName,
@@ -183,6 +262,10 @@ const exportTransactionsController = asyncHandler(async (req: Request, res: Resp
             tx.price,
             tx.fee ?? 0,
             new Date(tx.timestamp ?? new Date()).toISOString(),
+            tx.originalCurrency ?? "USD",
+            tx.originalPrice ?? tx.price,
+            tx.originalFee ?? tx.fee ?? 0,
+            tx.fxRateAtTx ?? 1,
         ].join(",")),
     ];
 
@@ -194,8 +277,45 @@ const exportTransactionsController = asyncHandler(async (req: Request, res: Resp
 const importTransactionsController = asyncHandler(async (req: Request, res: Response) => {
     const userId = ensureUserId(req);
     const { csv, previewOnly, portfolioId } = importTransactionsSchema.parse(req.body);
-    const parsedTransactions = parseCsvTransactions(csv);
+    const rawParsed = parseCsvTransactions(csv);
     const targetPortfolioId = await resolveTargetPortfolioId(userId, portfolioId);
+
+    const parsedTransactions = await Promise.all(
+        rawParsed.map(async (tx) => {
+            const txDate = tx.timestamp ?? new Date();
+            // Case 1: Lossless backup CSV containing USD price + originalCurrency + fxRateAtTx
+            if (tx.originalPrice && tx.fxRateAtTx) {
+                return {
+                    ...tx,
+                    timestamp: txDate,
+                    originalFee: tx.originalFee ?? tx.fee ?? 0,
+                };
+            }
+            // Case 2: Manual CSV specifying non-USD currency without fxRateAtTx
+            if (tx.originalCurrency !== "USD") {
+                const fiat = await normalizeFiatFields(tx.price, tx.fee, tx.originalCurrency, txDate);
+                return {
+                    ...tx,
+                    price: fiat.price,
+                    fee: fiat.fee,
+                    originalCurrency: fiat.originalCurrency,
+                    originalPrice: fiat.originalPrice,
+                    originalFee: fiat.originalFee,
+                    fxRateAtTx: fiat.fxRateAtTx,
+                    timestamp: txDate,
+                };
+            }
+            // Case 3: Legacy/Exchange CSV in USD
+            return {
+                ...tx,
+                originalCurrency: "USD" as FiatCurrency,
+                originalPrice: tx.price,
+                originalFee: tx.fee ?? 0,
+                fxRateAtTx: 1,
+                timestamp: txDate,
+            };
+        })
+    );
 
     const seen = new Set<string>();
     for (const transaction of parsedTransactions) {

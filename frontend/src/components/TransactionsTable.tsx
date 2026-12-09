@@ -29,7 +29,7 @@ const TransactionsTable = ({
     onSearchChange,
     isLoading,
 }: TransactionsTableProps) => {
-    const { formatMoney } = useCurrency();
+    const { formatFiat } = useCurrency();
     const { maskValue } = usePrivacy();
 
     return (
@@ -96,6 +96,14 @@ const TransactionsTable = ({
                                 {transactions.map((tx: Transaction) => {
                                     const isBuy = tx.type === "BUY";
                                     const date = new Date(tx.timestamp || tx.createdAt || "").toLocaleDateString();
+                                    const txCurrency = tx.originalCurrency ?? "USD";
+                                    const displayPrice = tx.originalPrice ?? tx.price;
+                                    const displayFee = tx.originalFee ?? tx.fee ?? 0;
+                                    const displayTotal = displayPrice * tx.quantity + displayFee;
+                                    const usdTooltip =
+                                        txCurrency !== "USD" && tx.fxRateAtTx
+                                            ? `Normalized: $${tx.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} USD (1 USD = ${tx.fxRateAtTx} ${txCurrency})`
+                                            : undefined;
 
                                     return (
                                         <tr
@@ -122,16 +130,27 @@ const TransactionsTable = ({
                                                 {maskValue(tx.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 }))}
                                             </td>
 
-                                            <td className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm text-text-secondary">
-                                                {formatMoney(tx.price)}
+                                            <td
+                                                title={usdTooltip}
+                                                className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm text-text-secondary"
+                                            >
+                                                <span>{formatFiat(displayPrice, txCurrency)}</span>
+                                                {txCurrency !== "USD" && (
+                                                    <span className="ml-1.5 px-1 py-0.5 text-[10px] rounded-sm bg-surface-primary border border-border-primary text-text-tertiary">
+                                                        {txCurrency}
+                                                    </span>
+                                                )}
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm text-text-secondary">
-                                                {maskValue(formatMoney(tx.fee ?? 0, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                                                {maskValue(formatFiat(displayFee, txCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
                                             </td>
 
-                                            <td className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm font-medium text-text-primary">
-                                                {maskValue(formatMoney(tx.price * tx.quantity + (tx.fee ?? 0), { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
+                                            <td
+                                                title={usdTooltip}
+                                                className="px-5 py-3 whitespace-nowrap text-right font-mono text-sm font-medium text-text-primary"
+                                            >
+                                                {maskValue(formatFiat(displayTotal, txCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}
                                             </td>
 
                                             <td className="px-5 py-3 whitespace-nowrap text-right">

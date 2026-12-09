@@ -8,6 +8,7 @@ export const addTransactionSchema = z.object({
     quantity: z.number().positive("Quantity must be greater than 0"),
     price: z.number().positive("Buy price must be greater than 0"),
     fee: z.number().optional(),
+    currency: z.enum(["USD", "EUR", "INR", "GBP"]).optional(),
     timestamp: z.coerce.date().optional(),
     portfolioId: z.string().optional(),
 }).strict();

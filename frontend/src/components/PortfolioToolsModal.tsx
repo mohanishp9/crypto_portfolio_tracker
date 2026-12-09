@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { X, Scale, Calculator, Sparkles } from "lucide-react";
-import type { HoldingStat, PortfolioStatsResponse } from "../types/portfolio.types";
-import { useCurrency } from "../context/CurrencyContext";
+import type { FiatCurrency, HoldingStat, PortfolioStatsResponse } from "../types/portfolio.types";
+import { CURRENCY_META, useCurrency } from "../context/CurrencyContext";
 import { usePrivacy } from "../context/PrivacyContext";
 
 interface PortfolioToolsModalProps {
@@ -13,6 +13,8 @@ interface PortfolioToolsModalProps {
 
 type ToolTab = "rebalancer" | "dca" | "whatif";
 
+const formatInputNum = (val: number) => val.toFixed(val >= 1 ? 2 : 6);
+
 const PortfolioToolsModal = ({
     isOpen,
     onClose,
@@ -20,8 +22,9 @@ const PortfolioToolsModal = ({
     activePortfolioId,
 }: PortfolioToolsModalProps) => {
     const [activeTab, setActiveTab] = useState<ToolTab>("rebalancer");
-    const { formatMoney } = useCurrency();
+    const { activeFiatCurrency, formatMoney, fromUsd, toUsd } = useCurrency();
     const { maskValue } = usePrivacy();
+    const fiatSymbol = CURRENCY_META[activeFiatCurrency].symbol;
 
     const holdings = useMemo(() => statsData?.portfolio ?? [], [statsData?.portfolio]);
     const totalValue = statsData?.currentValue ?? 0;
@@ -82,41 +85,67 @@ const PortfolioToolsModal = ({
         [holdings, targets]
     );
 
-    // ── DCA Simulator State ────────────────────────────────────
+    // ── DCA Simulator State (currency-scoped to avoid cross-currency drift) ──
     const [dcaCoinId, setDcaCoinId] = useState<string>(() => holdings[0]?.coinId ?? "");
     const selectedDcaHolding: HoldingStat | undefined = useMemo(
         () => holdings.find((h) => h.coinId === dcaCoinId) ?? holdings[0],
         [holdings, dcaCoinId]
     );
-    const [dcaAmountUsd, setDcaAmountUsd] = useState<string>("500");
-    const [dcaBuyPriceUsd, setDcaBuyPriceUsd] = useState<string>(() =>
-        holdings[0]?.currentPrice ? String(holdings[0].currentPrice) : ""
-    );
+    const [dcaAmountInput, setDcaAmountInput] = useState<{ currency: FiatCurrency; value: string }>(() => ({
+        currency: activeFiatCurrency,
+        value: activeFiatCurrency === "INR" ? "10000" : "500",
+    }));
+    const [dcaPriceInput, setDcaPriceInput] = useState<{
+        currency: FiatCurrency;
+        coinId: string;
+        value: string;
+    } | null>(null);
+
+    const displayedDcaAmount =
+        dcaAmountInput.currency === activeFiatCurrency
+            ? dcaAmountInput.value
+            : formatInputNum(fromUsd(parseFloat(dcaAmountInput.value) > 0 ? toUsd(parseFloat(dcaAmountInput.value), dcaAmountInput.currency) : 500));
+
+    const displayedDcaPrice =
+        selectedDcaHolding &&
+        dcaPriceInput &&
+        dcaPriceInput.currency === activeFiatCurrency &&
+        dcaPriceInput.coinId === selectedDcaHolding.coinId
+            ? dcaPriceInput.value
+            : selectedDcaHolding
+              ? formatInputNum(fromUsd(selectedDcaHolding.currentPrice))
+              : "";
 
     const handleDcaCoinChange = (nextId: string) => {
         setDcaCoinId(nextId);
         const found = holdings.find((h) => h.coinId === nextId);
         if (found) {
-            setDcaBuyPriceUsd(String(found.currentPrice));
+            setDcaPriceInput({
+                currency: activeFiatCurrency,
+                coinId: nextId,
+                value: formatInputNum(fromUsd(found.currentPrice)),
+            });
         }
     };
 
     const dcaResult = useMemo(() => {
         if (!selectedDcaHolding) return null;
-        const invest = parseFloat(dcaAmountUsd) || 0;
-        const buyPrice = parseFloat(dcaBuyPriceUsd) || selectedDcaHolding.currentPrice || 0;
-        if (invest <= 0 || buyPrice <= 0) return null;
+        const investLocal = parseFloat(displayedDcaAmount) || 0;
+        const buyPriceLocal = parseFloat(displayedDcaPrice) || 0;
+        const investUsd = toUsd(investLocal);
+        const buyPriceUsd = buyPriceLocal > 0 ? toUsd(buyPriceLocal) : selectedDcaHolding.currentPrice;
+        if (investUsd <= 0 || buyPriceUsd <= 0) return null;
 
-        const addedQty = invest / buyPrice;
+        const addedQty = investUsd / buyPriceUsd;
         const newQty = selectedDcaHolding.quantity + addedQty;
-        const newTotalCost = selectedDcaHolding.totalCost + invest;
+        const newTotalCost = selectedDcaHolding.totalCost + investUsd;
         const newAvgPrice = newQty > 0 ? newTotalCost / newQty : 0;
         const avgChangePct =
             selectedDcaHolding.avgBuyPrice > 0
                 ? ((newAvgPrice - selectedDcaHolding.avgBuyPrice) / selectedDcaHolding.avgBuyPrice) * 100
                 : 0;
         const newMarketValue = newQty * selectedDcaHolding.currentPrice;
-        const newWeight = totalValue + invest > 0 ? (newMarketValue / (totalValue + invest)) * 100 : 0;
+        const newWeight = totalValue + investUsd > 0 ? (newMarketValue / (totalValue + investUsd)) * 100 : 0;
 
         return {
             addedQty,
@@ -126,31 +155,47 @@ const PortfolioToolsModal = ({
             avgChangePct,
             newWeight,
         };
-    }, [selectedDcaHolding, dcaAmountUsd, dcaBuyPriceUsd, totalValue]);
+    }, [selectedDcaHolding, displayedDcaAmount, displayedDcaPrice, toUsd, totalValue]);
 
-    // ── What-If Projector State ────────────────────────────────
-    const [whatIfPrices, setWhatIfPrices] = useState<Record<string, string>>({});
+    // ── What-If Projector State (currency-scoped) ──────────────
+    const [whatIfInput, setWhatIfInput] = useState<{
+        currency: FiatCurrency;
+        values: Record<string, string>;
+    }>({
+        currency: activeFiatCurrency,
+        values: {},
+    });
+
+    const activeWhatIfValues = useMemo(
+        () => (whatIfInput.currency === activeFiatCurrency ? whatIfInput.values : {}),
+        [whatIfInput, activeFiatCurrency]
+    );
 
     const applyMultiplier = (mult: number) => {
         const next: Record<string, string> = {};
         for (const h of holdings) {
-            next[h.coinId] = (h.currentPrice * mult).toFixed(h.currentPrice * mult >= 1 ? 2 : 6);
+            next[h.coinId] = formatInputNum(fromUsd(h.currentPrice * mult));
         }
-        setWhatIfPrices(next);
+        setWhatIfInput({ currency: activeFiatCurrency, values: next });
     };
 
     const projectedTotals = useMemo(() => {
         let projectedValue = 0;
         for (const h of holdings) {
-            const p = parseFloat(whatIfPrices[h.coinId] ?? "");
-            const effectivePrice = Number.isFinite(p) && p >= 0 ? p : h.currentPrice;
-            projectedValue += h.quantity * effectivePrice;
+            const rawLocal = activeWhatIfValues[h.coinId];
+            if (rawLocal !== undefined && rawLocal !== "") {
+                const parsedLocal = parseFloat(rawLocal);
+                const effectiveUsd = Number.isFinite(parsedLocal) && parsedLocal >= 0 ? toUsd(parsedLocal) : h.currentPrice;
+                projectedValue += h.quantity * effectiveUsd;
+            } else {
+                projectedValue += h.quantity * h.currentPrice;
+            }
         }
         const projectedPnl = projectedValue - totalInvestment;
         const projectedRoi = totalInvestment > 0 ? (projectedPnl / totalInvestment) * 100 : 0;
         const deltaValue = projectedValue - totalValue;
         return { projectedValue, projectedPnl, projectedRoi, deltaValue };
-    }, [holdings, whatIfPrices, totalInvestment, totalValue]);
+    }, [holdings, activeWhatIfValues, toUsd, totalInvestment, totalValue]);
 
     if (!isOpen) return null;
 
@@ -339,29 +384,50 @@ const PortfolioToolsModal = ({
                                         </div>
                                         <div>
                                             <label className="block text-xs font-medium text-text-tertiary mb-1.5">
-                                                Planned Buy (USD)
+                                                Planned Buy ({activeFiatCurrency})
                                             </label>
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="any"
-                                                value={dcaAmountUsd}
-                                                onChange={(e) => setDcaAmountUsd(e.target.value)}
-                                                className="w-full px-3 py-2 bg-surface-primary border border-border-primary rounded-sm font-mono text-sm text-text-primary focus:outline-none focus:border-accent"
-                                            />
+                                            <div className="relative">
+                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-text-tertiary pointer-events-none">
+                                                    {fiatSymbol}
+                                                </span>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step="any"
+                                                    value={displayedDcaAmount}
+                                                    onChange={(e) =>
+                                                        setDcaAmountInput({
+                                                            currency: activeFiatCurrency,
+                                                            value: e.target.value,
+                                                        })
+                                                    }
+                                                    className="w-full pl-7 pr-3 py-2 bg-surface-primary border border-border-primary rounded-sm font-mono text-sm text-text-primary focus:outline-none focus:border-accent"
+                                                />
+                                            </div>
                                         </div>
                                         <div>
                                             <label className="block text-xs font-medium text-text-tertiary mb-1.5">
-                                                Buy Price (USD)
+                                                Buy Price ({activeFiatCurrency})
                                             </label>
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="any"
-                                                value={dcaBuyPriceUsd}
-                                                onChange={(e) => setDcaBuyPriceUsd(e.target.value)}
-                                                className="w-full px-3 py-2 bg-surface-primary border border-border-primary rounded-sm font-mono text-sm text-text-primary focus:outline-none focus:border-accent"
-                                            />
+                                            <div className="relative">
+                                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-text-tertiary pointer-events-none">
+                                                    {fiatSymbol}
+                                                </span>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step="any"
+                                                    value={displayedDcaPrice}
+                                                    onChange={(e) =>
+                                                        setDcaPriceInput({
+                                                            currency: activeFiatCurrency,
+                                                            coinId: selectedDcaHolding.coinId,
+                                                            value: e.target.value,
+                                                        })
+                                                    }
+                                                    className="w-full pl-7 pr-3 py-2 bg-surface-primary border border-border-primary rounded-sm font-mono text-sm text-text-primary focus:outline-none focus:border-accent"
+                                                />
+                                            </div>
                                         </div>
                                     </div>
 
@@ -376,11 +442,11 @@ const PortfolioToolsModal = ({
                                                 key={preset.label}
                                                 type="button"
                                                 onClick={() =>
-                                                    setDcaBuyPriceUsd(
-                                                        (selectedDcaHolding.currentPrice * preset.mult).toFixed(
-                                                            selectedDcaHolding.currentPrice >= 1 ? 2 : 6
-                                                        )
-                                                    )
+                                                    setDcaPriceInput({
+                                                        currency: activeFiatCurrency,
+                                                        coinId: selectedDcaHolding.coinId,
+                                                        value: formatInputNum(fromUsd(selectedDcaHolding.currentPrice * preset.mult)),
+                                                    })
                                                 }
                                                 className="px-2.5 py-1 bg-surface-primary border border-border-primary hover:border-accent rounded-sm text-xs text-text-secondary hover:text-text-primary transition-colors"
                                             >
@@ -423,7 +489,7 @@ const PortfolioToolsModal = ({
                                 <div className="space-y-4">
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <p className="text-xs text-text-secondary">
-                                            Simulate future coin prices or apply a market multiplier.
+                                            Simulate future coin prices in {activeFiatCurrency} or apply a market multiplier.
                                         </p>
                                         <div className="flex flex-wrap gap-1.5">
                                             {[0.5, 1, 1.5, 2, 3, 5].map((mult) => (
@@ -463,23 +529,27 @@ const PortfolioToolsModal = ({
                                             <thead className="bg-surface-primary/60 border-b border-border-primary text-text-tertiary">
                                                 <tr>
                                                     <th className="px-4 py-2.5 text-left font-medium">Asset</th>
-                                                    <th className="px-4 py-2.5 text-right font-medium">Current (USD)</th>
-                                                    <th className="px-4 py-2.5 text-right font-medium">Simulated (USD)</th>
+                                                    <th className="px-4 py-2.5 text-right font-medium">Current ({activeFiatCurrency})</th>
+                                                    <th className="px-4 py-2.5 text-right font-medium">Simulated ({activeFiatCurrency})</th>
                                                     <th className="px-4 py-2.5 text-right font-medium">Projected Value</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-border-primary/50">
                                                 {holdings.map((h) => {
-                                                    const rawSim = whatIfPrices[h.coinId] ?? String(h.currentPrice);
-                                                    const simNum = parseFloat(rawSim);
-                                                    const effective = Number.isFinite(simNum) && simNum >= 0 ? simNum : h.currentPrice;
+                                                    const currentLocal = fromUsd(h.currentPrice);
+                                                    const rawSim = activeWhatIfValues[h.coinId] ?? formatInputNum(currentLocal);
+                                                    const simLocalNum = parseFloat(rawSim);
+                                                    const effectiveUsd =
+                                                        Number.isFinite(simLocalNum) && simLocalNum >= 0
+                                                            ? toUsd(simLocalNum)
+                                                            : h.currentPrice;
                                                     return (
                                                         <tr key={h.coinId} className="hover:bg-surface-tertiary/40">
                                                             <td className="px-4 py-2.5 font-medium text-text-primary">
                                                                 {h.coinName}
                                                             </td>
                                                             <td className="px-4 py-2.5 text-right font-mono text-text-tertiary">
-                                                                ${h.currentPrice.toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                                                                {fiatSymbol}{currentLocal.toLocaleString(CURRENCY_META[activeFiatCurrency].locale, { maximumFractionDigits: 6 })}
                                                             </td>
                                                             <td className="px-4 py-2.5 text-right">
                                                                 <input
@@ -488,16 +558,19 @@ const PortfolioToolsModal = ({
                                                                     step="any"
                                                                     value={rawSim}
                                                                     onChange={(e) =>
-                                                                        setWhatIfPrices((prev) => ({
-                                                                            ...prev,
-                                                                            [h.coinId]: e.target.value,
+                                                                        setWhatIfInput((prev) => ({
+                                                                            currency: activeFiatCurrency,
+                                                                            values: {
+                                                                                ...(prev.currency === activeFiatCurrency ? prev.values : {}),
+                                                                                [h.coinId]: e.target.value,
+                                                                            },
                                                                         }))
                                                                     }
                                                                     className="w-28 text-right px-2 py-1 bg-surface-primary border border-border-primary rounded-sm font-mono text-text-primary focus:outline-none focus:border-accent"
                                                                 />
                                                             </td>
                                                             <td className="px-4 py-2.5 text-right font-mono font-medium text-text-primary">
-                                                                {maskValue(formatMoney(h.quantity * effective))}
+                                                                {maskValue(formatMoney(h.quantity * effectiveUsd))}
                                                             </td>
                                                         </tr>
                                                     );

@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useGetFxRatesQuery } from "../services/portfolioApi";
-import type { SupportedCurrency } from "../types/portfolio.types";
+import type { FiatCurrency, SupportedCurrency } from "../types/portfolio.types";
+
+export const FIAT_CURRENCIES: FiatCurrency[] = ["USD", "EUR", "INR", "GBP"];
 
 export const CURRENCY_META: Record<
     SupportedCurrency,
@@ -26,11 +28,15 @@ interface FormatMoneyOptions {
 
 interface CurrencyContextType {
     currency: SupportedCurrency;
+    activeFiatCurrency: FiatCurrency;
     setCurrency: (currency: SupportedCurrency) => void;
     currencySymbol: string;
     rates: Record<SupportedCurrency, number>;
     convertUsd: (usdAmount: number) => number;
+    fromUsd: (usdAmount: number, targetCurrency?: FiatCurrency) => number;
+    toUsd: (localAmount: number, sourceCurrency?: FiatCurrency) => number;
     formatMoney: (usdAmount: number, options?: FormatMoneyOptions) => string;
+    formatFiat: (nativeAmount: number, fiatCode: FiatCurrency, options?: FormatMoneyOptions) => string;
 }
 
 const CurrencyContext = createContext<CurrencyContextType | undefined>(undefined);
@@ -82,6 +88,11 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
         return currency;
     }, [currency, rates]);
 
+    // Input fields (transactions, simulators, alerts) use active fiat currency, falling back to USD when viewing in BTC/ETH
+    const activeFiatCurrency: FiatCurrency = useMemo(() => {
+        return FIAT_CURRENCIES.includes(currency as FiatCurrency) ? (currency as FiatCurrency) : "USD";
+    }, [currency]);
+
     const convertUsd = useCallback(
         (usdAmount: number) => {
             const safeAmount = Number.isFinite(usdAmount) ? usdAmount : 0;
@@ -89,6 +100,44 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
             return safeAmount * rate;
         },
         [effectiveCurrency, rates]
+    );
+
+    const fromUsd = useCallback(
+        (usdAmount: number, targetCurrency: FiatCurrency = activeFiatCurrency) => {
+            const safeAmount = Number.isFinite(usdAmount) ? usdAmount : 0;
+            const rate = rates[targetCurrency] > 0 ? rates[targetCurrency] : 1;
+            return safeAmount * rate;
+        },
+        [activeFiatCurrency, rates]
+    );
+
+    const toUsd = useCallback(
+        (localAmount: number, sourceCurrency: FiatCurrency = activeFiatCurrency) => {
+            const safeAmount = Number.isFinite(localAmount) ? localAmount : 0;
+            const rate = rates[sourceCurrency] > 0 ? rates[sourceCurrency] : 1;
+            return safeAmount / rate;
+        },
+        [activeFiatCurrency, rates]
+    );
+
+    const formatFiat = useCallback(
+        (nativeAmount: number, fiatCode: FiatCurrency, options?: FormatMoneyOptions) => {
+            const meta = CURRENCY_META[fiatCode];
+            const safeAmount = Number.isFinite(nativeAmount) ? nativeAmount : 0;
+            const absVal = Math.abs(safeAmount);
+            const sign = options?.signed ? (safeAmount >= 0 ? "+" : "-") : safeAmount < 0 ? "-" : "";
+
+            let minDigits = options?.minimumFractionDigits ?? 2;
+            let maxDigits = options?.maximumFractionDigits ?? (absVal > 0 && absVal < 1 ? 6 : 2);
+            if (maxDigits < minDigits) maxDigits = minDigits;
+
+            const formattedNumber = absVal.toLocaleString(meta.locale, {
+                minimumFractionDigits: minDigits,
+                maximumFractionDigits: maxDigits,
+            });
+            return `${sign}${meta.symbol}${formattedNumber}`;
+        },
+        []
     );
 
     const formatMoney = useCallback(
@@ -133,11 +182,15 @@ export const CurrencyProvider = ({ children }: { children: ReactNode }) => {
         <CurrencyContext.Provider
             value={{
                 currency,
+                activeFiatCurrency,
                 setCurrency,
                 currencySymbol: CURRENCY_META[effectiveCurrency].symbol,
                 rates,
                 convertUsd,
+                fromUsd,
+                toUsd,
                 formatMoney,
+                formatFiat,
             }}
         >
             {children}

@@ -1,4 +1,4 @@
-import { getFxRates } from "./fx.service";
+import { getFxRates, getHistoricalFiatRate } from "./fx.service";
 import { redis } from "../config/redis";
 import { getCachedOrFetch } from "./cache.service";
 import { getCurrentPrice } from "./coinGecko.service";
@@ -92,5 +92,27 @@ describe("FX Service Tests", () => {
         expect(result.rates.INR).toBeGreaterThan(0);
         expect(result.rates.BTC).toBe(0);
         warnSpy.mockRestore();
+    });
+
+    it("returns 1 immediately for historical USD rate", async () => {
+        const rate = await getHistoricalFiatRate(new Date("2024-06-15T00:00:00Z"), "USD");
+        expect(rate).toBe(1);
+        expect(MockedGetCachedOrFetch).not.toHaveBeenCalled();
+    });
+
+    it("fetches and caches historical ECB rate for past dates", async () => {
+        MockedGetCachedOrFetch.mockResolvedValueOnce({
+            data: { EUR: 0.93, INR: 83.55, GBP: 0.79 },
+            lastUpdatedAt: new Date("2024-06-15T00:00:00Z"),
+            stale: false,
+        });
+
+        const rate = await getHistoricalFiatRate(new Date("2024-06-15T12:00:00Z"), "INR");
+        expect(rate).toBe(83.55);
+        expect(MockedGetCachedOrFetch).toHaveBeenCalledWith(
+            "fx:hist:2024-06-15",
+            expect.any(Object),
+            expect.any(Function)
+        );
     });
 });

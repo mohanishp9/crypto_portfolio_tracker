@@ -42,6 +42,21 @@ const transcationSchema = new Schema<ITransaction>(
             type: Number,
             default: 0,
         },
+        originalCurrency: {
+            type: String,
+            enum: ["USD", "EUR", "INR", "GBP"],
+            default: "USD",
+        },
+        originalPrice: {
+            type: Number,
+        },
+        originalFee: {
+            type: Number,
+        },
+        fxRateAtTx: {
+            type: Number,
+            default: 1,
+        },
         timestamp: {
             type: Date,
             default: Date.now,
