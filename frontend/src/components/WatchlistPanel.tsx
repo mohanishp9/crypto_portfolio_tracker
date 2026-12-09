@@ -2,7 +2,8 @@ import { memo, useState } from "react";
 import toast from "react-hot-toast";
 import useDebounce from "../hooks/useDebounce";
 import { useLivePrices } from "../context/LivePriceContext";
-import { useCurrency } from "../context/CurrencyContext";
+import { CURRENCY_META, useCurrency } from "../context/CurrencyContext";
+import type { FiatCurrency } from "../types/portfolio.types";
 import { usePostHog } from 'posthog-js/react';
 import {
     useAddAlertMutation,
@@ -28,26 +29,40 @@ interface AlertInlineFormProps {
 }
 
 const AlertInlineForm = memo(({ coinName, initialPrice, onSubmit, onCancel }: AlertInlineFormProps) => {
+    const { activeFiatCurrency, formatMoney, fromUsd, toUsd } = useCurrency();
     const [direction, setDirection] = useState<"ABOVE" | "BELOW">("ABOVE");
-    const [targetPrice, setTargetPrice] = useState(initialPrice.toFixed(2));
+    const [targetInput, setTargetInput] = useState<{ currency: FiatCurrency; value: string }>(() => {
+        const localInit = fromUsd(initialPrice);
+        return {
+            currency: activeFiatCurrency,
+            value: localInit.toFixed(localInit >= 1 ? 2 : 6),
+        };
+    });
     const [saving, setSaving] = useState(false);
 
+    const displayedTarget =
+        targetInput.currency === activeFiatCurrency
+            ? targetInput.value
+            : fromUsd(initialPrice).toFixed(fromUsd(initialPrice) >= 1 ? 2 : 6);
+
     const handleSubmit = async () => {
-        const price = parseFloat(targetPrice);
-        if (isNaN(price) || price <= 0) return;
-        
-        if (direction === "ABOVE" && price <= initialPrice) {
+        const localPrice = parseFloat(displayedTarget);
+        if (isNaN(localPrice) || localPrice <= 0) return;
+
+        const priceUsd = toUsd(localPrice);
+
+        if (direction === "ABOVE" && priceUsd <= initialPrice) {
             toast.error("Target price must be above the current price.");
             return;
         }
-        if (direction === "BELOW" && price >= initialPrice) {
+        if (direction === "BELOW" && priceUsd >= initialPrice) {
             toast.error("Target price must be below the current price.");
             return;
         }
 
         setSaving(true);
         try {
-            await onSubmit(direction, price);
+            await onSubmit(direction, priceUsd);
         } catch (err: any) {
             toast.error(err?.data?.message || err?.error || "Failed to set alert.");
             setSaving(false);
@@ -82,17 +97,19 @@ const AlertInlineForm = memo(({ coinName, initialPrice, onSubmit, onCancel }: Al
             {/* Target price input */}
             <div className="flex gap-2 items-center">
                 <div className="relative flex-1">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary font-mono text-sm pointer-events-none">$</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary font-mono text-sm pointer-events-none">
+                        {CURRENCY_META[activeFiatCurrency].symbol}
+                    </span>
                     <input
                         type="text"
                         inputMode="decimal"
                         autoFocus
-                        value={targetPrice}
+                        value={displayedTarget}
                         onChange={(e) => {
                             const val = e.target.value;
                             // Allow only digits and a single decimal point
                             if (val === "" || /^\d*\.?\d*$/.test(val)) {
-                                setTargetPrice(val);
+                                setTargetInput({ currency: activeFiatCurrency, value: val });
                             }
                         }}
                         className="w-full bg-surface-secondary border border-border-secondary text-text-primary font-mono text-sm py-2 pl-7 pr-3 rounded-sm focus:outline-none focus:border-accent transition-colors"
@@ -100,7 +117,7 @@ const AlertInlineForm = memo(({ coinName, initialPrice, onSubmit, onCancel }: Al
                 </div>
                 <button
                     type="button"
-                    disabled={saving || !targetPrice || parseFloat(targetPrice) <= 0}
+                    disabled={saving || !displayedTarget || parseFloat(displayedTarget) <= 0}
                     onClick={handleSubmit}
                     className="px-4 py-2 bg-accent/10 text-accent border border-accent/30 hover:bg-accent/20 disabled:opacity-50 disabled:cursor-not-allowed rounded-sm text-xs font-semibold  transition-colors whitespace-nowrap"
                 >
@@ -109,7 +126,7 @@ const AlertInlineForm = memo(({ coinName, initialPrice, onSubmit, onCancel }: Al
             </div>
             <div className="flex justify-between items-center mt-3">
                 <p className="text-xs font-mono text-text-tertiary">
-                    Current: ${initialPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
+                    Current: {formatMoney(initialPrice)}
                 </p>
                 <button
                     type="button"

@@ -11,6 +11,10 @@ export interface ITransaction {
     quantity: number;
     price: number;
     fee?: number;
+    originalCurrency?: "USD" | "EUR" | "INR" | "GBP";
+    originalPrice?: number;
+    originalFee?: number;
+    fxRateAtTx?: number;
     timestamp: Date;
 }
 
@@ -24,6 +28,10 @@ export interface Transaction {
     quantity: number;
     price: number;
     fee?: number;
+    originalCurrency?: "USD" | "EUR" | "INR" | "GBP";
+    originalPrice?: number;
+    originalFee?: number;
+    fxRateAtTx?: number;
     type: TransactionType;
     timestamp?: Date | string;
 }

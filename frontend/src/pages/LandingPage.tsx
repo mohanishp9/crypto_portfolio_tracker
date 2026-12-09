@@ -494,8 +494,8 @@ const LandingPage = () => {
                                         <AreaChart data={chartData[activeChartTab] || []} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                                             <defs>
                                                 <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
-                                                    <stop offset="5%" stopColor={CHART_COINS.find(c => c.id === activeChartTab)?.color || '#4263eb'} stopOpacity={0.3}/>
-                                                    <stop offset="95%" stopColor={CHART_COINS.find(c => c.id === activeChartTab)?.color || '#4263eb'} stopOpacity={0}/>
+                                                    <stop offset="5%" stopColor={CHART_COINS.find(c => c.id === activeChartTab)?.color || '#2962ff'} stopOpacity={0.3}/>
+                                                    <stop offset="95%" stopColor={CHART_COINS.find(c => c.id === activeChartTab)?.color || '#2962ff'} stopOpacity={0}/>
                                                 </linearGradient>
                                             </defs>
                                             <XAxis dataKey="timestamp" tickFormatter={formatAxisDate} tick={{ fill: '#868e96', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={30} />
@@ -506,7 +506,7 @@ const LandingPage = () => {
                                                 itemStyle={{ color: 'var(--text-primary)' }}
                                                 formatter={(val: number) => [fmtPrice(val), 'Price']}
                                             />
-                                            <Area type="monotone" dataKey="price" stroke={CHART_COINS.find(c => c.id === activeChartTab)?.color || '#4263eb'} fillOpacity={1} fill="url(#colorPrice)" strokeWidth={2} isAnimationActive={true} />
+                                            <Area type="monotone" dataKey="price" stroke={CHART_COINS.find(c => c.id === activeChartTab)?.color || '#2962ff'} fillOpacity={1} fill="url(#colorPrice)" strokeWidth={2} isAnimationActive={true} />
                                         </AreaChart>
                                     </ResponsiveContainer>
                                 </div>

@@ -11,8 +11,9 @@ import {
 import { openAddModalWithCoin } from "../features/portfolio/portfolioSlice";
 import { X, ExternalLink, Plus, Bell, TrendingUp, TrendingDown } from "lucide-react";
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
-import { useCurrency } from "../context/CurrencyContext";
+import { CURRENCY_META, useCurrency } from "../context/CurrencyContext";
 import { usePrivacy } from "../context/PrivacyContext";
+import type { FiatCurrency } from "../types/portfolio.types";
 
 const CHART_TIMEFRAMES = [
     { label: "24H", days: 1 },
@@ -34,7 +35,7 @@ const CoinDetailDrawer = ({
     const [days, setDays] = useState<number>(7);
     const [showAlertForm, setShowAlertForm] = useState(false);
     const [alertDirection, setAlertDirection] = useState<"ABOVE" | "BELOW">("ABOVE");
-    const [alertTarget, setAlertTarget] = useState("");
+    const [alertTargetInput, setAlertTargetInput] = useState<{ currency: FiatCurrency; value: string } | null>(null);
 
     const { data, isLoading } = useGetCoinDetailQuery(coinId ?? "", { skip: !coinId });
     const { data: chartData, isLoading: chartLoading, isFetching: chartFetching } = useGetCoinChartQuery(
@@ -44,7 +45,7 @@ const CoinDetailDrawer = ({
     const { data: statsData } = useGetPortfolioStatsQuery(activePortfolioId, { skip: !coinId });
     const [addAlert, { isLoading: isCreatingAlert }] = useAddAlertMutation();
 
-    const { formatMoney } = useCurrency();
+    const { activeFiatCurrency, formatMoney, fromUsd, toUsd } = useCurrency();
     const { maskValue } = usePrivacy();
 
     const position = useMemo(
@@ -77,9 +78,20 @@ const CoinDetailDrawer = ({
         );
     };
 
+    const displayedAlertTarget =
+        alertTargetInput && alertTargetInput.currency === activeFiatCurrency
+            ? alertTargetInput.value
+            : coin
+              ? fromUsd(coin.currentPrice).toFixed(fromUsd(coin.currentPrice) >= 1 ? 2 : 6)
+              : "";
+
     const handleOpenAlertForm = () => {
         if (coin && !showAlertForm) {
-            setAlertTarget(coin.currentPrice.toFixed(coin.currentPrice >= 1 ? 2 : 6));
+            const localCurrent = fromUsd(coin.currentPrice);
+            setAlertTargetInput({
+                currency: activeFiatCurrency,
+                value: localCurrent.toFixed(localCurrent >= 1 ? 2 : 6),
+            });
         }
         setShowAlertForm((prev) => !prev);
     };
@@ -87,11 +99,12 @@ const CoinDetailDrawer = ({
     const handleCreateAlert = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!coin) return;
-        const targetPrice = parseFloat(alertTarget);
-        if (Number.isNaN(targetPrice) || targetPrice <= 0) {
+        const targetPriceLocal = parseFloat(displayedAlertTarget);
+        if (Number.isNaN(targetPriceLocal) || targetPriceLocal <= 0) {
             toast.error("Enter a valid target price.");
             return;
         }
+        const targetPrice = toUsd(targetPriceLocal);
         if (alertDirection === "ABOVE" && targetPrice <= coin.currentPrice) {
             toast.error("Target price must be above current price.");
             return;
@@ -217,17 +230,27 @@ const CoinDetailDrawer = ({
                                         ))}
                                     </div>
                                     <div className="flex gap-2">
-                                        <input
-                                            type="text"
-                                            inputMode="decimal"
-                                            value={alertTarget}
-                                            onChange={(e) => {
-                                                const v = e.target.value;
-                                                if (v === "" || /^\d*\.?\d*$/.test(v)) setAlertTarget(v);
-                                            }}
-                                            placeholder="Target USD price"
-                                            className="flex-1 bg-surface-primary border border-border-primary text-text-primary font-mono text-xs px-3 py-2 rounded-sm focus:outline-none focus:border-accent"
-                                        />
+                                        <div className="relative flex-1">
+                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-text-tertiary pointer-events-none">
+                                                {CURRENCY_META[activeFiatCurrency].symbol}
+                                            </span>
+                                            <input
+                                                type="text"
+                                                inputMode="decimal"
+                                                value={displayedAlertTarget}
+                                                onChange={(e) => {
+                                                    const v = e.target.value;
+                                                    if (v === "" || /^\d*\.?\d*$/.test(v)) {
+                                                        setAlertTargetInput({
+                                                            currency: activeFiatCurrency,
+                                                            value: v,
+                                                        });
+                                                    }
+                                                }}
+                                                placeholder={`Target ${activeFiatCurrency} price`}
+                                                className="w-full bg-surface-primary border border-border-primary text-text-primary font-mono text-xs pl-7 pr-3 py-2 rounded-sm focus:outline-none focus:border-accent"
+                                            />
+                                        </div>
                                         <button
                                             type="submit"
                                             disabled={isCreatingAlert}
@@ -327,8 +350,8 @@ const CoinDetailDrawer = ({
                                             <AreaChart data={chartData.prices} margin={{ top: 5, right: 0, left: -12, bottom: 0 }}>
                                                 <defs>
                                                     <linearGradient id="drawerColorPrice" x1="0" y1="0" x2="0" y2="1">
-                                                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.3} />
-                                                        <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
+                                                        <stop offset="5%" stopColor="#2962ff" stopOpacity={0.28} />
+                                                        <stop offset="95%" stopColor="#2962ff" stopOpacity={0} />
                                                     </linearGradient>
                                                 </defs>
                                                 <XAxis
@@ -361,7 +384,7 @@ const CoinDetailDrawer = ({
                                                 <Area
                                                     type="monotone"
                                                     dataKey="price"
-                                                    stroke="#4f46e5"
+                                                    stroke="#2962ff"
                                                     fillOpacity={1}
                                                     fill="url(#drawerColorPrice)"
                                                     strokeWidth={2}

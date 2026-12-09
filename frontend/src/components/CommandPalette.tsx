@@ -182,10 +182,40 @@ const CommandPalette = () => {
                 {
                     id: "nav-dashboard",
                     group: "Navigation",
-                    label: "Go to Dashboard",
+                    label: "Go to Portfolio Overview",
                     icon: <LayoutDashboard size={15} />,
                     onSelect: () => {
                         navigate("/dashboard");
+                        setIsOpen(false);
+                    },
+                },
+                {
+                    id: "nav-markets",
+                    group: "Navigation",
+                    label: "Go to Markets & Watchlist",
+                    icon: <Coins size={15} />,
+                    onSelect: () => {
+                        navigate("/dashboard?tab=markets");
+                        setIsOpen(false);
+                    },
+                },
+                {
+                    id: "nav-activity",
+                    group: "Navigation",
+                    label: "Go to Activity & Tax Reports",
+                    icon: <LayoutDashboard size={15} />,
+                    onSelect: () => {
+                        navigate("/dashboard?tab=activity");
+                        setIsOpen(false);
+                    },
+                },
+                {
+                    id: "nav-analytics",
+                    group: "Navigation",
+                    label: "Go to Analytics & Simulators",
+                    icon: <LayoutDashboard size={15} />,
+                    onSelect: () => {
+                        navigate("/dashboard?tab=analytics");
                         setIsOpen(false);
                     },
                 },

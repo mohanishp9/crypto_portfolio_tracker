@@ -49,6 +49,8 @@ export interface PublicPortfolioResponse {
     lastUpdated: string | null;
 }
 
+export type FiatCurrency = "USD" | "EUR" | "INR" | "GBP";
+
 export interface Transaction {
     _id: string;
     coinId: string;
@@ -57,6 +59,10 @@ export interface Transaction {
     quantity: number;
     price: number;
     fee?: number;
+    originalCurrency?: FiatCurrency;
+    originalPrice?: number;
+    originalFee?: number;
+    fxRateAtTx?: number;
     type: TransactionType;
     timestamp: string;
     createdAt?: string;
@@ -151,6 +157,7 @@ export interface AddTransactionInput {
     quantity: number;
     price: number;
     fee?: number;
+    currency?: FiatCurrency;
     type: TransactionType;
     timestamp?: string;
     portfolioId?: string;

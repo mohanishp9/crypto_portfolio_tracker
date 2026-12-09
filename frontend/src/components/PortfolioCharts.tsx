@@ -36,8 +36,8 @@ import { useCurrency } from "../context/CurrencyContext";
 import { usePrivacy } from "../context/PrivacyContext";
 import { useGetCoinChartQuery } from "../services/portfolioApi";
 
-// Modern Fintech Palette: Emerald, Cyan, Indigo, Violet, Rose
-const colors = ["#10b981", "#06b6d4", "#4f46e5", "#8b5cf6", "#f43f5e"];
+// TradingView Financial Palette: Action Blue, Teal Positive, Cyan, Amber, Negative Red
+const colors = ["#2962ff", "#089981", "#5b9cf6", "#faa005", "#f23645"];
 
 const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsResponse; isLoading?: boolean }) => {
     const { formatMoney } = useCurrency();
@@ -237,18 +237,18 @@ const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsR
                                     <div className="min-w-[550px] h-full">
                                         <ResponsiveContainer width="100%" height="100%">
                                             <LineChart data={benchmarkData}>
-                                                <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
+                                                <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 3" vertical={false} />
                                                 <XAxis
                                                     dataKey="label"
-                                                    stroke="#a1a1aa"
-                                                    tick={{ fontSize: 11, fill: "#71717a" }}
+                                                    stroke="var(--text-tertiary)"
+                                                    tick={{ fontSize: 11, fill: "var(--text-tertiary)" }}
                                                     axisLine={false}
                                                     tickLine={false}
                                                     dy={10}
                                                 />
                                                 <YAxis
-                                                    stroke="#a1a1aa"
-                                                    tick={{ fontSize: 11, fill: "#71717a" }}
+                                                    stroke="var(--text-tertiary)"
+                                                    tick={{ fontSize: 11, fill: "var(--text-tertiary)" }}
                                                     tickFormatter={(val) => `${Number(val) >= 0 ? "+" : ""}${val}%`}
                                                     axisLine={false}
                                                     tickLine={false}
@@ -273,7 +273,7 @@ const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsR
                                                 <Line
                                                     type="monotone"
                                                     dataKey="portfolioPct"
-                                                    stroke="#4f46e5"
+                                                    stroke="#2962ff"
                                                     strokeWidth={2}
                                                     dot={false}
                                                 />
@@ -299,22 +299,22 @@ const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsR
                                         <AreaChart data={chartData}>
                                         <defs>
                                             <linearGradient id="portfolioValue" x1="0" y1="0" x2="0" y2="1">
-                                                <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.5} />
-                                                <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
+                                                <stop offset="5%" stopColor="#2962ff" stopOpacity={0.35} />
+                                                <stop offset="95%" stopColor="#2962ff" stopOpacity={0} />
                                             </linearGradient>
                                         </defs>
-                                        <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
+                                        <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 3" vertical={false} />
                                         <XAxis 
                                             dataKey="label" 
-                                            stroke="#a1a1aa" 
-                                            tick={{ fontSize: 11, fill: '#71717a' }} 
+                                            stroke="var(--text-tertiary)" 
+                                            tick={{ fontSize: 11, fill: 'var(--text-tertiary)' }} 
                                             axisLine={false}
                                             tickLine={false}
                                             dy={10}
                                         />
                                         <YAxis 
-                                            stroke="#a1a1aa" 
-                                            tick={{ fontSize: 11, fill: '#71717a' }} 
+                                            stroke="var(--text-tertiary)" 
+                                            tick={{ fontSize: 11, fill: 'var(--text-tertiary)' }} 
                                             tickFormatter={formatChartCurrency} 
                                             axisLine={false}
                                             tickLine={false}
@@ -323,12 +323,12 @@ const PortfolioCharts = ({ statsData, isLoading }: { statsData?: PortfolioStatsR
                                         <Tooltip 
                                             formatter={(value: number) => maskValue(formatMoney(value))}
                                             contentStyle={{ backgroundColor: 'var(--color-surface-primary)', borderColor: 'var(--color-border-primary)', color: 'var(--color-text-primary)', borderRadius: '4px' }}
-                                            itemStyle={{ color: '#4f46e5', fontWeight: 600 }}
+                                            itemStyle={{ color: '#2962ff', fontWeight: 600 }}
                                         />
                                         <Area 
                                             type="monotone" 
                                             dataKey="currentValue" 
-                                            stroke="#4f46e5" 
+                                            stroke="#2962ff" 
                                             strokeWidth={2}
                                             fillOpacity={1} 
                                             fill="url(#portfolioValue)" 

@@ -11,7 +11,8 @@ import {
     useGetPortfoliosQuery,
 } from "../services/portfolioApi";
 import { clearSelectedTransaction, closeAddModal } from "../features/portfolio/portfolioSlice";
-import type { TransactionType } from "../types/portfolio.types";
+import type { FiatCurrency, TransactionType } from "../types/portfolio.types";
+import { useCurrency, FIAT_CURRENCIES, CURRENCY_META } from "../context/CurrencyContext";
 import { X, Search } from "lucide-react";
 import { usePostHog } from 'posthog-js/react';
 
@@ -25,6 +26,7 @@ const AddHoldingModal = () => {
     const [addTransaction, { isLoading: isAdding }] = useAddTransactionMutation();
     const [updateTransaction, { isLoading: isUpdating }] = useUpdateTransactionMutation();
     const posthog = usePostHog();
+    const { activeFiatCurrency, fromUsd } = useCurrency();
     const { data: statsData } = useGetPortfolioStatsQuery(activePortfolioId);
     const { data: portfoliosData } = useGetPortfoliosQuery(undefined, { skip: !isOpen });
 
@@ -43,6 +45,7 @@ const AddHoldingModal = () => {
         price: "",
         fee: "",
         type: "BUY" as TransactionType,
+        currency: activeFiatCurrency as FiatCurrency,
         timestamp: new Date().toISOString().slice(0, 16),
         portfolioId: "",
     });
@@ -57,27 +60,35 @@ const AddHoldingModal = () => {
                 : (portfoliosData?.portfolios.find((p) => p.isDefault)?._id ?? "");
 
         if (selectedTransaction) {
+            const txCurrency: FiatCurrency = selectedTransaction.originalCurrency ?? "USD";
             setFormData({
                 coinId: selectedTransaction.coinId,
                 coinName: selectedTransaction.coinName,
                 coinSymbol: selectedTransaction.coinSymbol,
                 quantity: String(selectedTransaction.quantity),
-                price: String(selectedTransaction.price),
-                fee: String(selectedTransaction.fee ?? 0),
+                price: String(selectedTransaction.originalPrice ?? selectedTransaction.price),
+                fee: String(selectedTransaction.originalFee ?? selectedTransaction.fee ?? 0),
                 type: selectedTransaction.type,
+                currency: txCurrency,
                 timestamp: new Date(selectedTransaction.timestamp).toISOString().slice(0, 16),
                 portfolioId: defaultTargetPortfolio,
             });
             setCoinInput(selectedTransaction.coinName);
         } else if (prefillCoin) {
+            const convertedPrefill = prefillCoin.price
+                ? fromUsd(prefillCoin.price, activeFiatCurrency)
+                : 0;
             setFormData({
                 coinId: prefillCoin.coinId,
                 coinName: prefillCoin.coinName,
                 coinSymbol: prefillCoin.coinSymbol,
                 quantity: "",
-                price: prefillCoin.price ? String(prefillCoin.price) : "",
+                price: convertedPrefill > 0
+                    ? convertedPrefill.toFixed(convertedPrefill >= 1 ? 2 : 6)
+                    : "",
                 fee: "",
                 type: "BUY",
+                currency: activeFiatCurrency,
                 timestamp: new Date().toISOString().slice(0, 16),
                 portfolioId: defaultTargetPortfolio,
             });
@@ -91,6 +102,7 @@ const AddHoldingModal = () => {
                 price: "",
                 fee: "",
                 type: "BUY",
+                currency: activeFiatCurrency,
                 timestamp: new Date().toISOString().slice(0, 16),
                 portfolioId: defaultTargetPortfolio,
             });
@@ -98,7 +110,7 @@ const AddHoldingModal = () => {
         }
         setErrorMessage(null);
         setShowDropdown(false);
-    }, [isOpen, selectedTransaction, prefillCoin, activePortfolioId]);
+    }, [isOpen, selectedTransaction, prefillCoin, activePortfolioId, activeFiatCurrency]);
 
     if (!isOpen) return null;
 
@@ -129,6 +141,7 @@ const AddHoldingModal = () => {
             coinName: formData.coinName,
             coinSymbol: formData.coinSymbol,
             type: formData.type,
+            currency: formData.currency,
             quantity: Number(formData.quantity),
             price: Number(formData.price),
             fee: formData.fee ? Number(formData.fee) : 0,
@@ -236,7 +249,7 @@ const AddHoldingModal = () => {
                         )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 relative z-10">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 relative z-10">
                         <div>
                             <label className="block text-xs font-medium text-text-tertiary mb-3 font-semibold">Type</label>
                             <div className="flex gap-4">
@@ -259,6 +272,21 @@ const AddHoldingModal = () => {
                                     </label>
                                 ))}
                             </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-medium text-text-tertiary mb-2 font-semibold">Trade Currency</label>
+                            <select
+                                value={formData.currency}
+                                onChange={(e) => setFormData((prev) => ({ ...prev, currency: e.target.value as FiatCurrency }))}
+                                className="w-full bg-surface-primary border border-border-primary text-text-primary font-mono text-xs py-2.5 px-3 rounded-sm focus:outline-none focus:border-accent transition-colors"
+                            >
+                                {FIAT_CURRENCIES.map((code) => (
+                                    <option key={code} value={code}>
+                                        {CURRENCY_META[code].symbol} {code}
+                                    </option>
+                                ))}
+                            </select>
                         </div>
 
                         <div>
@@ -285,7 +313,7 @@ const AddHoldingModal = () => {
                             />
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-text-tertiary mb-2 font-semibold">Price / USD</label>
+                            <label className="block text-xs font-medium text-text-tertiary mb-2 font-semibold">Price / {formData.currency}</label>
                             <input
                                 type="number"
                                 step="any"
@@ -296,7 +324,7 @@ const AddHoldingModal = () => {
                             />
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-text-tertiary mb-2 font-semibold">Fee / USD</label>
+                            <label className="block text-xs font-medium text-text-tertiary mb-2 font-semibold">Fee / {formData.currency}</label>
                             <input
                                 type="number"
                                 step="any"
@@ -307,6 +335,12 @@ const AddHoldingModal = () => {
                             />
                         </div>
                     </div>
+
+                    {formData.currency !== "USD" && (
+                        <p className="text-[11px] text-text-tertiary -mt-2">
+                            Saved in {formData.currency} and normalized to USD using the ECB exchange rate for your selected trade date.
+                        </p>
+                    )}
 
                     {errorMessage && (
                         <div className="text-negative text-xs font-mono bg-negative-subtle border border-negative/20 px-3 py-2 rounded-sm">
