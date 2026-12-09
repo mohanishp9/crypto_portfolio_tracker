@@ -35,7 +35,9 @@ const TopCoinsList = ({ onSelectCoin }: { onSelectCoin: (coinId: string) => void
                         <Activity size={12} className="text-accent" /> Live Market
                     </p>
                     <h3 className="font-semibold text-lg text-text-primary tracking-tight">
-                        Top 100 Cryptocurrencies
+                        {showAll || searchQuery.trim()
+                            ? `Top ${totalLoaded || 100} Cryptocurrencies`
+                            : "Top 20 Cryptocurrencies"}
                     </h3>
                 </div>
 
