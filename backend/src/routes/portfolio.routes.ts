@@ -10,6 +10,7 @@ import {
     searchCoinsController,
     updateTransactionController,
     getTaxReportController,
+    getPublicPortfolioController,
 } from "../controllers/portfolio.controller";
 import { protect } from "../middleware/auth.middleware";
 
@@ -25,5 +26,6 @@ router.get("/search", protect, searchCoinsController);
 router.get("/export", protect, exportTransactionsController);
 router.get("/tax-report", protect, getTaxReportController);
 router.post("/import", protect, importTransactionsController);
+router.get("/public/:shareId", getPublicPortfolioController);
 
 export default router;

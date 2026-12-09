@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../app/store";
 import { useGetTransactionsQuery, useGetPortfolioStatsQuery } from "../services/portfolioApi";
 
 export const usePortfolioData = (params?: { page?: number; limit?: number; search?: string }) => {
+    const activePortfolioId = useSelector((state: RootState) => state.portfolio.activePortfolioId);
     const getPollingInterval = () => (document.visibilityState === "visible" ? 90_000 : 5 * 60_000);
     const [pollingInterval, setPollingInterval] = useState<number>(getPollingInterval);
 
@@ -19,16 +22,17 @@ export const usePortfolioData = (params?: { page?: number; limit?: number; searc
         isLoading: transactionsLoading,
         error: transactionsError,
         refetch: refetchTransactions,
-    } = useGetTransactionsQuery(params, {
-        pollingInterval,
-    });
+    } = useGetTransactionsQuery(
+        { ...params, portfolioId: activePortfolioId },
+        { pollingInterval }
+    );
 
     const {
         data: statsData,
         isLoading: statsLoading,
         error: statsError,
         refetch: refetchStats,
-    } = useGetPortfolioStatsQuery(undefined, {
+    } = useGetPortfolioStatsQuery(activePortfolioId, {
         pollingInterval,
     });
 

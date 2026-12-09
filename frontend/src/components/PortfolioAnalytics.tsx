@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../app/store";
 import { useGetPortfolioAnalyticsQuery } from "../services/portfolioApi";
 import { TableRowSkeleton } from "./common/Skeleton";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -24,7 +26,8 @@ import { usePrivacy } from "../context/PrivacyContext";
 const DEFAULT_ORDER = ["sharpe", "drawdown", "volatility", "extremes"];
 
 const PortfolioAnalytics = () => {
-    const { data, isLoading } = useGetPortfolioAnalyticsQuery();
+    const activePortfolioId = useSelector((state: RootState) => state.portfolio.activePortfolioId);
+    const { data, isLoading } = useGetPortfolioAnalyticsQuery(activePortfolioId);
     const { formatMoney } = useCurrency();
     const { maskValue } = usePrivacy();
     const [isOpen, setIsOpen] = useState(false);

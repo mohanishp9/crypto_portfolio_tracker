@@ -1,5 +1,53 @@
 export type TransactionType = "BUY" | "SELL";
 export type AlertDirection = "ABOVE" | "BELOW";
+export type TaxMethod = "FIFO" | "LIFO" | "AVG";
+
+export interface PortfolioAccount {
+    _id: string;
+    name: string;
+    description?: string;
+    isDefault: boolean;
+    createdAt?: string;
+}
+
+export interface PortfoliosResponse {
+    success: boolean;
+    portfolios: PortfolioAccount[];
+}
+
+export interface ShareConfig {
+    enabled: boolean;
+    shareId: string | null;
+    hideBalances: boolean;
+}
+
+export interface PublicPortfolioResponse {
+    success: boolean;
+    ownerName: string;
+    hideBalances: boolean;
+    profitPercentage: number;
+    investment?: number;
+    currentValue?: number;
+    profitLoss?: number;
+    portfolio: Array<{
+        coinId: string;
+        coinName: string;
+        coinSymbol: string;
+        currentPrice: number;
+        priceChange24h: number;
+        allocationPercent: number;
+        totalReturn: number;
+        quantity?: number;
+        value?: number;
+        unrealizedProfit?: number;
+    }>;
+    chart: Array<{
+        capturedAt: string;
+        returnPct: number;
+        currentValue?: number;
+    }>;
+    lastUpdated: string | null;
+}
 
 export interface Transaction {
     _id: string;
@@ -105,6 +153,7 @@ export interface AddTransactionInput {
     fee?: number;
     type: TransactionType;
     timestamp?: string;
+    portfolioId?: string;
 }
 
 export interface PortfolioMutationResponse {

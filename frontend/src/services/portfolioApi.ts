@@ -11,10 +11,15 @@ import type {
     FxRatesResponse,
     MarketOverviewResponse,
     NotificationsResponse,
+    PortfolioAccount,
+    PortfoliosResponse,
     PortfolioMutationResponse,
     PortfolioStatsResponse,
     PortfolioAnalyticsResponse,
     PriceAlert,
+    PublicPortfolioResponse,
+    ShareConfig,
+    TaxMethod,
     Transaction,
     TransactionsResponse,
     WatchlistResponse,
@@ -23,14 +28,42 @@ import type {
 export const portfolioApi = createApi({
     reducerPath: "portfolioApi",
     baseQuery: baseQueryWithReauth, // Automatically handles 401s and token rotation
-    tagTypes: ["Portfolio", "Watchlist", "Alerts", "Market", "Notifications"],
+    tagTypes: ["Portfolio", "Portfolios", "Watchlist", "Alerts", "Market", "Notifications", "Share"],
     endpoints: (builder) => ({
-        getTransactions: builder.query<TransactionsResponse, { page?: number; limit?: number; search?: string } | void>({
+        getPortfolios: builder.query<PortfoliosResponse, void>({
+            query: () => "/portfolios",
+            providesTags: ["Portfolios"],
+        }),
+        createPortfolio: builder.mutation<{ success: boolean; portfolio: PortfolioAccount }, { name: string; description?: string }>({
+            query: (body) => ({
+                url: "/portfolios",
+                method: "POST",
+                body,
+            }),
+            invalidatesTags: ["Portfolios"],
+        }),
+        updatePortfolio: builder.mutation<{ success: boolean; portfolio: PortfolioAccount }, { id: string; name: string; description?: string }>({
+            query: ({ id, ...body }) => ({
+                url: `/portfolios/${id}`,
+                method: "PATCH",
+                body,
+            }),
+            invalidatesTags: ["Portfolios"],
+        }),
+        deletePortfolio: builder.mutation<{ success: boolean; id: string }, string>({
+            query: (id) => ({
+                url: `/portfolios/${id}`,
+                method: "DELETE",
+            }),
+            invalidatesTags: ["Portfolios", "Portfolio"],
+        }),
+        getTransactions: builder.query<TransactionsResponse, { page?: number; limit?: number; search?: string; portfolioId?: string } | void>({
             query: (params) => {
                 const page = params?.page ?? 1;
                 const limit = params?.limit ?? 10;
                 const search = params?.search ?? "";
-                return `/portfolio/transactions?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}`;
+                const portfolioId = params?.portfolioId ? `&portfolioId=${encodeURIComponent(params.portfolioId)}` : "";
+                return `/portfolio/transactions?page=${page}&limit=${limit}&search=${encodeURIComponent(search)}${portfolioId}`;
             },
             providesTags: ["Portfolio"],
         }),
@@ -57,12 +90,12 @@ export const portfolioApi = createApi({
             }),
             invalidatesTags: ["Portfolio"],
         }),
-        getPortfolioStats: builder.query<PortfolioStatsResponse, void>({
-            query: () => "/portfolio/stats",
+        getPortfolioStats: builder.query<PortfolioStatsResponse, string | void>({
+            query: (portfolioId) => portfolioId ? `/portfolio/stats?portfolioId=${encodeURIComponent(portfolioId)}` : "/portfolio/stats",
             providesTags: ["Portfolio", "Alerts"],
         }),
-        getPortfolioAnalytics: builder.query<PortfolioAnalyticsResponse, void>({
-            query: () => "/portfolio/analytics",
+        getPortfolioAnalytics: builder.query<PortfolioAnalyticsResponse, string | void>({
+            query: (portfolioId) => portfolioId ? `/portfolio/analytics?portfolioId=${encodeURIComponent(portfolioId)}` : "/portfolio/analytics",
             providesTags: ["Portfolio"],
         }),
         searchCoins: builder.query<CoinSearchResult[], string>({
@@ -140,27 +173,49 @@ export const portfolioApi = createApi({
             }),
             invalidatesTags: ["Alerts"],
         }),
-        exportTransactions: builder.mutation<string, void>({
-            query: () => ({
-                url: "/portfolio/export",
+        exportTransactions: builder.mutation<string, { portfolioId?: string } | void>({
+            query: (arg) => ({
+                url: arg?.portfolioId ? `/portfolio/export?portfolioId=${encodeURIComponent(arg.portfolioId)}` : "/portfolio/export",
                 method: "GET",
                 responseHandler: async (response) => response.text(),
             }),
         }),
-        exportTaxReport: builder.mutation<string, { year?: number }>({
-            query: ({ year }) => ({
-                url: `/portfolio/tax-report${year ? `?year=${year}` : ""}`,
-                method: "GET",
-                responseHandler: async (response) => response.text(),
-            }),
+        exportTaxReport: builder.mutation<string, { year?: number; method?: TaxMethod; portfolioId?: string }>({
+            query: ({ year, method, portfolioId }) => {
+                const params = new URLSearchParams();
+                if (year) params.set("year", String(year));
+                if (method) params.set("method", method);
+                if (portfolioId) params.set("portfolioId", portfolioId);
+                const qs = params.toString();
+                return {
+                    url: `/portfolio/tax-report${qs ? `?${qs}` : ""}`,
+                    method: "GET",
+                    responseHandler: async (response) => response.text(),
+                };
+            },
         }),
-        importTransactions: builder.mutation<{ success: boolean; preview?: Transaction[]; count?: number }, { csv: string; previewOnly?: boolean }>({
+        importTransactions: builder.mutation<{ success: boolean; preview?: Transaction[]; count?: number }, { csv: string; previewOnly?: boolean; portfolioId?: string }>({
             query: (body) => ({
                 url: "/portfolio/import",
                 method: "POST",
                 body,
             }),
             invalidatesTags: ["Portfolio"],
+        }),
+        getShareConfig: builder.query<{ success: boolean; shareConfig: ShareConfig }, void>({
+            query: () => "/users/me/share",
+            providesTags: ["Share"],
+        }),
+        updateShareConfig: builder.mutation<{ success: boolean; shareConfig: ShareConfig }, { enabled?: boolean; hideBalances?: boolean; regenerate?: boolean }>({
+            query: (body) => ({
+                url: "/users/me/share",
+                method: "PATCH",
+                body,
+            }),
+            invalidatesTags: ["Share"],
+        }),
+        getPublicPortfolio: builder.query<PublicPortfolioResponse, string>({
+            query: (shareId) => `/portfolio/public/${encodeURIComponent(shareId)}`,
         }),
         getFxRates: builder.query<FxRatesResponse, void>({
             query: () => "/market/rates",
@@ -191,8 +246,10 @@ export const {
     useAddAlertMutation,
     useAddToWatchlistMutation,
     useAddTransactionMutation,
+    useCreatePortfolioMutation,
     useDeleteAlertMutation,
     useDeleteFromWatchlistMutation,
+    useDeletePortfolioMutation,
     useDeleteTransactionMutation,
     useExportTransactionsMutation,
     useExportTaxReportMutation,
@@ -204,6 +261,9 @@ export const {
     useGetNotificationsQuery,
     useGetPortfolioStatsQuery,
     useGetPortfolioAnalyticsQuery,
+    useGetPortfoliosQuery,
+    useGetPublicPortfolioQuery,
+    useGetShareConfigQuery,
     useGetTopCoinsQuery,
     useGetTransactionsQuery,
     useGetWatchlistQuery,
@@ -213,5 +273,7 @@ export const {
     useMarkNotificationReadMutation,
     useSearchCoinsQuery,
     useUpdateAlertMutation,
+    useUpdatePortfolioMutation,
+    useUpdateShareConfigMutation,
     useUpdateTransactionMutation,
 } = portfolioApi;

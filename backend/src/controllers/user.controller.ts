@@ -589,3 +589,59 @@ export const deleteAccountController = asyncHandler(async (req: Request, res: Re
 
     res.status(200).json({ success: true, message: "Account deleted successfully." });
 });
+
+export const getShareConfigController = asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) {
+        return throwError(res, 401, "Not authenticated");
+    }
+
+    const user = await User.findById(req.user._id).select("shareConfig").lean();
+    res.status(200).json({
+        success: true,
+        shareConfig: {
+            enabled: user?.shareConfig?.enabled ?? false,
+            shareId: user?.shareConfig?.shareId ?? null,
+            hideBalances: user?.shareConfig?.hideBalances ?? true,
+        },
+    });
+});
+
+export const updateShareConfigController = asyncHandler(async (req: Request, res: Response) => {
+    if (!req.user) {
+        return throwError(res, 401, "Not authenticated");
+    }
+
+    const { enabled, hideBalances, regenerate } = req.body as {
+        enabled?: boolean;
+        hideBalances?: boolean;
+        regenerate?: boolean;
+    };
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+        return throwError(res, 404, "User not found");
+    }
+
+    const current = user.shareConfig ?? { enabled: false, hideBalances: true };
+    const nextShareId =
+        regenerate || (!current.shareId && (enabled ?? current.enabled))
+            ? crypto.randomBytes(8).toString("hex")
+            : current.shareId;
+
+    user.shareConfig = {
+        enabled: typeof enabled === "boolean" ? enabled : current.enabled,
+        hideBalances: typeof hideBalances === "boolean" ? hideBalances : current.hideBalances,
+        ...(nextShareId ? { shareId: nextShareId } : {}),
+    };
+
+    await user.save();
+
+    res.status(200).json({
+        success: true,
+        shareConfig: {
+            enabled: user.shareConfig.enabled,
+            shareId: user.shareConfig.shareId ?? null,
+            hideBalances: user.shareConfig.hideBalances,
+        },
+    });
+});

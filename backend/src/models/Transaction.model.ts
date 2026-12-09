@@ -9,6 +9,10 @@ const transcationSchema = new Schema<ITransaction>(
             ref: "User",
             required: true,
         },
+        portfolio: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Portfolio",
+        },
         coinId: {
             type: String,
             required: true,
@@ -47,6 +51,7 @@ const transcationSchema = new Schema<ITransaction>(
 );
 
 transcationSchema.index({ user: 1, timestamp: -1 });
+transcationSchema.index({ user: 1, portfolio: 1, timestamp: -1 });
 transcationSchema.index({ user: 1, coinId: 1 });
 
 const Transaction = mongoose.model<ITransaction>("Transaction", transcationSchema);

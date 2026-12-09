@@ -48,6 +48,23 @@ const userSchema = new Schema<IUser, UserModel, IUserMethods>({
         required: true,
         minlength: 6,
     },
+
+    // Public read-only share configuration
+    shareConfig: {
+        enabled: {
+            type: Boolean,
+            default: false,
+        },
+        shareId: {
+            type: String,
+            unique: true,
+            sparse: true,
+        },
+        hideBalances: {
+            type: Boolean,
+            default: true,
+        },
+    },
 },
     {
         // Automatically adds createdAt and updatedAt fields

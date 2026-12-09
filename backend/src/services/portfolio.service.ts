@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import TransactionModel from "../models/Transaction.model";
+import Portfolio from "../models/Portfolio.model";
 import PriceAlert from "../models/PriceAlert.model";
 import WatchlistItem from "../models/WatchlistItem.model";
 import { getCurrentPrice } from "./coinGecko.service";
@@ -10,17 +11,80 @@ import { getPortfolioHistory, maybeCreateSnapshot } from "./snapshot.service";
 
 const clampPercent = (value: number) => Number.isFinite(value) ? value : 0;
 
-export const getAllUserTransactions = async (userId: string) => {
-    return TransactionModel.find({ user: userId }).sort({ timestamp: 1 }).lean();
+export const ensureDefaultPortfolio = async (userId: string) => {
+    let defaultPortfolio = await Portfolio.findOne({ user: userId, isDefault: true }).lean();
+    if (!defaultPortfolio) {
+        try {
+            defaultPortfolio = (await Portfolio.create({
+                user: userId,
+                name: "Main Portfolio",
+                description: "Primary holdings & legacy transactions",
+                isDefault: true,
+            })).toObject();
+        } catch {
+            // Handle concurrent first-request race safely
+            defaultPortfolio = await Portfolio.findOne({ user: userId, isDefault: true }).lean();
+        }
+    }
+    return defaultPortfolio!;
+};
+
+export const resolveTargetPortfolioId = async (userId: string, portfolioId?: string): Promise<mongoose.Types.ObjectId> => {
+    if (portfolioId && portfolioId !== "all" && mongoose.Types.ObjectId.isValid(portfolioId)) {
+        const owned = await Portfolio.findOne({ _id: portfolioId, user: userId }).lean();
+        if (owned) {
+            return new mongoose.Types.ObjectId(String(owned._id));
+        }
+    }
+    const defaultPortfolio = await ensureDefaultPortfolio(userId);
+    return new mongoose.Types.ObjectId(String(defaultPortfolio._id));
+};
+
+export const buildPortfolioMatch = async (userId: string, portfolioId?: string, asObjectId = false): Promise<Record<string, any>> => {
+    const userFilter = asObjectId ? new mongoose.Types.ObjectId(userId) : userId;
+
+    if (!portfolioId || portfolioId === "all") {
+        return { user: userFilter };
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(portfolioId)) {
+        return { user: userFilter };
+    }
+
+    const defaultPortfolio = await ensureDefaultPortfolio(userId);
+    const targetObjectId = new mongoose.Types.ObjectId(portfolioId);
+
+    if (String(defaultPortfolio._id) === portfolioId) {
+        // Legacy transactions created before multi-portfolio support lack a portfolio field
+        return {
+            user: userFilter,
+            $or: [
+                { portfolio: targetObjectId },
+                { portfolio: { $exists: false } },
+                { portfolio: null },
+            ],
+        };
+    }
+
+    return {
+        user: userFilter,
+        portfolio: targetObjectId,
+    };
+};
+
+export const getAllUserTransactions = async (userId: string, portfolioId?: string) => {
+    const filter = await buildPortfolioMatch(userId, portfolioId);
+    return TransactionModel.find(filter).sort({ timestamp: 1 }).lean();
 };
 
 export const getUserTransactions = async (
     userId: string,
     page: number = 1,
     limit: number = 10,
-    search: string = ""
+    search: string = "",
+    portfolioId?: string
 ) => {
-    const query: Record<string, any> = { user: userId };
+    const query: Record<string, any> = await buildPortfolioMatch(userId, portfolioId);
     
     if (search.trim() !== "") {
         const escapedSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -50,9 +114,10 @@ export const getUserTransactions = async (
 export const validateTransactionTimeline = async (
     userId: string,
     nextTransaction: PortfolioTransaction,
-    excludedTransactionId?: string
+    excludedTransactionId?: string,
+    portfolioId?: string
 ) => {
-    const query: Record<string, unknown> = { user: userId };
+    const query: Record<string, unknown> = await buildPortfolioMatch(userId, portfolioId);
     if (excludedTransactionId) {
         query._id = { $ne: excludedTransactionId };
     }
@@ -90,8 +155,9 @@ const buildInsights = (portfolio: PortfolioHoldingView[]) => {
     };
 };
 
-export const getPortfolioStatsForUser = async (userId: string): Promise<PortfolioStatsView> => {
-    const transactions = await TransactionModel.find({ user: userId }).sort({ timestamp: 1 }).lean();
+export const getPortfolioStatsForUser = async (userId: string, portfolioId?: string): Promise<PortfolioStatsView> => {
+    const filter = await buildPortfolioMatch(userId, portfolioId);
+    const transactions = await TransactionModel.find(filter).sort({ timestamp: 1 }).lean();
 
     if (transactions.length === 0) {
         const chart = await getPortfolioHistory(userId);
@@ -187,7 +253,9 @@ export const getPortfolioStatsForUser = async (userId: string): Promise<Portfoli
     const netProfitLoss = totalUnrealizedProfit + totalRealizedProfit;
     const profitPercentage = totalInvestment > 0 ? (netProfitLoss / totalInvestment) * 100 : 0;
 
-    await maybeCreateSnapshot(userId, totalInvestment, totalCurrentValue, netProfitLoss);
+    if (!portfolioId || portfolioId === "all") {
+        await maybeCreateSnapshot(userId, totalInvestment, totalCurrentValue, netProfitLoss);
+    }
     const triggeredAlerts = await evaluateAlertsForUser(userId, priceResponse.data);
     const chart = await getPortfolioHistory(userId);
 
@@ -253,9 +321,10 @@ export const getAlertsOverview = async (userId: string) => {
     };
 };
 
-export const getPortfolioAnalyticsForUser = async (userId: string) => {
+export const getPortfolioAnalyticsForUser = async (userId: string, portfolioId?: string) => {
+    const matchFilter = await buildPortfolioMatch(userId, portfolioId, true);
     const summary = await TransactionModel.aggregate([
-        { $match: { user: new mongoose.Types.ObjectId(userId) } },
+        { $match: matchFilter },
         { $sort: { timestamp: 1 } },
         {
             $group: {

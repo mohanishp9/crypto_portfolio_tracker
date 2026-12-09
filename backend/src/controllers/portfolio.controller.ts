@@ -7,7 +7,8 @@ import {
 } from "../utils/portfolioValidation";
 import { asyncHandler } from "../utils/asyncHandler";
 import { searchCoins } from "../services/coinGecko.service";
-import { generateTaxReport } from "../services/tax.service";
+import { generateTaxReport, TaxMethod } from "../services/tax.service";
+import User from "../models/User.model";
 import {
     getPortfolioStatsForUser,
     getUserTransactions,
@@ -15,6 +16,7 @@ import {
     validateTransactionSequence,
     validateTransactionTimeline,
     getPortfolioAnalyticsForUser,
+    resolveTargetPortfolioId,
 } from "../services/portfolio.service";
 
 const ensureUserId = (req: Request) => {
@@ -62,7 +64,8 @@ const getPortfolioController = asyncHandler(async (req: Request, res: Response) 
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 10;
     const search = (req.query.search as string) || "";
-    const result = await getUserTransactions(userId, page, limit, search);
+    const portfolioId = (req.query.portfolioId as string) || undefined;
+    const result = await getUserTransactions(userId, page, limit, search, portfolioId);
 
     res.status(200).json({
         success: true,
@@ -72,12 +75,14 @@ const getPortfolioController = asyncHandler(async (req: Request, res: Response) 
 
 const addTransactionController = asyncHandler(async (req: Request, res: Response) => {
     const userId = ensureUserId(req);
-    const payload = addTransactionSchema.parse(req.body);
+    const { portfolioId, ...payload } = addTransactionSchema.parse(req.body);
+    const targetPortfolioId = await resolveTargetPortfolioId(userId, portfolioId);
 
-    await validateTransactionTimeline(userId, payload);
+    await validateTransactionTimeline(userId, payload, undefined, String(targetPortfolioId));
 
     const transaction = await Transaction.create({
         user: userId,
+        portfolio: targetPortfolioId,
         ...payload,
         timestamp: payload.timestamp ?? new Date(),
     });
@@ -90,23 +95,34 @@ const addTransactionController = asyncHandler(async (req: Request, res: Response
 
 const updateTransactionController = asyncHandler(async (req: Request, res: Response) => {
     const userId = ensureUserId(req);
-    const payload = updateTransactionSchema.parse(req.body);
+    const { portfolioId, ...payload } = updateTransactionSchema.parse(req.body);
 
-    await validateTransactionTimeline(userId, payload, req.params.id);
+    const existing = await Transaction.findOne({ _id: req.params.id, user: userId }).lean();
+    if (!existing) {
+        res.status(404);
+        throw new Error("Transaction not found");
+    }
+
+    const targetPortfolioId = portfolioId
+        ? await resolveTargetPortfolioId(userId, portfolioId)
+        : existing.portfolio;
+
+    await validateTransactionTimeline(
+        userId,
+        payload,
+        req.params.id,
+        targetPortfolioId ? String(targetPortfolioId) : undefined
+    );
 
     const transaction = await Transaction.findOneAndUpdate(
         { _id: req.params.id, user: userId },
         {
             ...payload,
+            ...(targetPortfolioId ? { portfolio: targetPortfolioId } : {}),
             timestamp: payload.timestamp ?? new Date(),
         },
         { new: true, runValidators: true }
     );
-
-    if (!transaction) {
-        res.status(404);
-        throw new Error("Transaction not found");
-    }
 
     res.status(200).json({
         success: true,
@@ -116,7 +132,8 @@ const updateTransactionController = asyncHandler(async (req: Request, res: Respo
 
 const getPortfolioStatsController = asyncHandler(async (req: Request, res: Response) => {
     const userId = ensureUserId(req);
-    const stats = await getPortfolioStatsForUser(userId);
+    const portfolioId = (req.query.portfolioId as string) || undefined;
+    const stats = await getPortfolioStatsForUser(userId, portfolioId);
 
     return res.json({
         success: true,
@@ -153,7 +170,8 @@ const searchCoinsController = asyncHandler(async (req: Request, res: Response) =
 
 const exportTransactionsController = asyncHandler(async (req: Request, res: Response) => {
     const userId = ensureUserId(req);
-    const transactions = await getAllUserTransactions(userId);
+    const portfolioId = (req.query.portfolioId as string) || undefined;
+    const transactions = await getAllUserTransactions(userId, portfolioId);
     const rows = [
         "coinId,coinName,coinSymbol,type,quantity,price,fee,timestamp",
         ...transactions.map((tx) => [
@@ -175,8 +193,9 @@ const exportTransactionsController = asyncHandler(async (req: Request, res: Resp
 
 const importTransactionsController = asyncHandler(async (req: Request, res: Response) => {
     const userId = ensureUserId(req);
-    const { csv, previewOnly } = importTransactionsSchema.parse(req.body);
+    const { csv, previewOnly, portfolioId } = importTransactionsSchema.parse(req.body);
     const parsedTransactions = parseCsvTransactions(csv);
+    const targetPortfolioId = await resolveTargetPortfolioId(userId, portfolioId);
 
     const seen = new Set<string>();
     for (const transaction of parsedTransactions) {
@@ -188,7 +207,7 @@ const importTransactionsController = asyncHandler(async (req: Request, res: Resp
         seen.add(key);
     }
 
-    const existingTransactions = await getAllUserTransactions(userId);
+    const existingTransactions = await getAllUserTransactions(userId, String(targetPortfolioId));
     validateTransactionSequence([...((existingTransactions as unknown) as typeof parsedTransactions), ...parsedTransactions]);
 
     if (previewOnly) {
@@ -201,6 +220,7 @@ const importTransactionsController = asyncHandler(async (req: Request, res: Resp
 
     await Transaction.insertMany(parsedTransactions.map((transaction) => ({
         user: userId,
+        portfolio: targetPortfolioId,
         ...transaction,
         timestamp: transaction.timestamp ?? new Date(),
     })));
@@ -213,7 +233,8 @@ const importTransactionsController = asyncHandler(async (req: Request, res: Resp
 
 const getPortfolioAnalyticsController = asyncHandler(async (req: Request, res: Response) => {
     const userId = ensureUserId(req);
-    const result = await getPortfolioAnalyticsForUser(userId);
+    const portfolioId = (req.query.portfolioId as string) || undefined;
+    const result = await getPortfolioAnalyticsForUser(userId, portfolioId);
     res.status(200).json({
         success: true,
         analytics: result.summary,
@@ -224,12 +245,74 @@ const getPortfolioAnalyticsController = asyncHandler(async (req: Request, res: R
 const getTaxReportController = asyncHandler(async (req: Request, res: Response) => {
     const userId = ensureUserId(req);
     const year = req.query.year ? parseInt(req.query.year as string) : undefined;
-    
-    const csv = await generateTaxReport(userId, year);
+    const rawMethod = ((req.query.method as string) || "FIFO").toUpperCase();
+    const method: TaxMethod = rawMethod === "LIFO" || rawMethod === "AVG" ? rawMethod : "FIFO";
+    const portfolioId = (req.query.portfolioId as string) || undefined;
+
+    const csv = await generateTaxReport(userId, year, method, portfolioId);
 
     res.setHeader("Content-Type", "text/csv");
-    res.setHeader("Content-Disposition", `attachment; filename=tax-report${year ? '-' + year : ''}.csv`);
+    res.setHeader("Content-Disposition", `attachment; filename=tax-report-${method.toLowerCase()}${year ? "-" + year : ""}.csv`);
     res.status(200).send(csv);
+});
+
+const getPublicPortfolioController = asyncHandler(async (req: Request, res: Response) => {
+    const { shareId } = req.params;
+    const owner = await User.findOne({
+        "shareConfig.shareId": shareId,
+        "shareConfig.enabled": true,
+    })
+        .select("_id name shareConfig")
+        .lean();
+
+    if (!owner) {
+        res.status(404);
+        throw new Error("Shared portfolio not found or sharing is disabled");
+    }
+
+    const stats = await getPortfolioStatsForUser(String(owner._id));
+    const hideBalances = owner.shareConfig?.hideBalances ?? true;
+
+    const firstChartValue = stats.chart[0]?.currentValue ?? 0;
+    const normalizedChart = stats.chart.map((point) => ({
+        capturedAt: point.capturedAt,
+        returnPct: firstChartValue > 0
+            ? Number((((point.currentValue - firstChartValue) / firstChartValue) * 100).toFixed(2))
+            : 0,
+        ...(hideBalances ? {} : { currentValue: point.currentValue }),
+    }));
+
+    return res.status(200).json({
+        success: true,
+        ownerName: owner.name,
+        hideBalances,
+        profitPercentage: stats.profitPercentage,
+        ...(hideBalances
+            ? {}
+            : {
+                  investment: stats.investment,
+                  currentValue: stats.currentValue,
+                  profitLoss: stats.profitLoss,
+              }),
+        portfolio: stats.portfolio.map((h) => ({
+            coinId: h.coinId,
+            coinName: h.coinName,
+            coinSymbol: h.coinSymbol,
+            currentPrice: h.currentPrice,
+            priceChange24h: h.priceChange24h,
+            allocationPercent: h.allocationPercent,
+            totalReturn: h.totalReturn,
+            ...(hideBalances
+                ? {}
+                : {
+                      quantity: h.quantity,
+                      value: h.value,
+                      unrealizedProfit: h.unrealizedProfit,
+                  }),
+        })),
+        chart: normalizedChart,
+        lastUpdated: stats.lastUpdated,
+    });
 });
 
 export {
@@ -243,4 +326,5 @@ export {
     searchCoinsController,
     updateTransactionController,
     getTaxReportController,
+    getPublicPortfolioController,
 };

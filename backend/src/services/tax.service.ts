@@ -1,4 +1,7 @@
 import Transaction from "../models/Transaction.model";
+import { buildPortfolioMatch } from "./portfolio.service";
+
+export type TaxMethod = "FIFO" | "LIFO" | "AVG";
 
 export interface TaxEvent {
     asset: string;
@@ -18,57 +21,112 @@ interface BuyLot {
     date: Date;
 }
 
-export const generateTaxReport = async (userId: string, targetYear?: number): Promise<string> => {
-    // Fetch all transactions for the user, ascending order
-    const transactions = await Transaction.find({ user: userId }).sort({ timestamp: 1 });
+interface AvgPool {
+    quantity: number;
+    totalCostBasis: number;
+    firstBuyDate: Date;
+}
+
+export const generateTaxReport = async (
+    userId: string,
+    targetYear?: number,
+    method: TaxMethod = "FIFO",
+    portfolioId?: string
+): Promise<string> => {
+    const filter = await buildPortfolioMatch(userId, portfolioId);
+    const transactions = await Transaction.find(filter).sort({ timestamp: 1 });
 
     const holdings: Record<string, BuyLot[]> = {};
+    const avgPools: Record<string, AvgPool> = {};
     const taxEvents: TaxEvent[] = [];
 
     for (const tx of transactions) {
         const coin = tx.coinSymbol.toUpperCase();
-        if (!holdings[coin]) {
-            holdings[coin] = [];
+        if (!holdings[coin]) holdings[coin] = [];
+        if (!avgPools[coin]) {
+            avgPools[coin] = { quantity: 0, totalCostBasis: 0, firstBuyDate: tx.timestamp };
         }
 
         if (tx.type === "BUY") {
-            holdings[coin].push({
-                quantity: tx.quantity,
-                price: tx.price,
-                fee: tx.fee || 0,
-                date: tx.timestamp,
-            });
+            if (method === "AVG") {
+                const pool = avgPools[coin];
+                if (pool.quantity <= 0.00000001) {
+                    pool.firstBuyDate = tx.timestamp;
+                }
+                pool.quantity += tx.quantity;
+                pool.totalCostBasis += (tx.quantity * tx.price) + (tx.fee || 0);
+            } else {
+                holdings[coin].push({
+                    quantity: tx.quantity,
+                    price: tx.price,
+                    fee: tx.fee || 0,
+                    date: tx.timestamp,
+                });
+            }
         } else if (tx.type === "SELL") {
-            let remainingToSell = tx.quantity;
-            let currentSellFee = tx.fee || 0;
-
-            const buyQueue = holdings[coin];
-
-            while (remainingToSell > 0 && buyQueue.length > 0) {
-                const oldestBuy = buyQueue[0];
-                const amountFromLot = Math.min(remainingToSell, oldestBuy.quantity);
-
-                // Calculate ratios
-                const proportionOfBuy = amountFromLot / oldestBuy.quantity;
-                const proportionOfSell = amountFromLot / tx.quantity;
-
-                const chunkBuyFee = oldestBuy.fee * proportionOfBuy;
-                const chunkSellFee = currentSellFee * proportionOfSell;
-
-                const costBasis = (amountFromLot * oldestBuy.price) + chunkBuyFee;
-                const proceeds = (amountFromLot * tx.price) - chunkSellFee;
+            if (method === "AVG") {
+                const pool = avgPools[coin];
+                if (tx.quantity - pool.quantity > 0.00000001) {
+                    throw new Error(`Data corruption: Insufficient buy history to match sell quantity for ${coin}.`);
+                }
+                const avgUnitCost = pool.quantity > 0 ? pool.totalCostBasis / pool.quantity : 0;
+                const costBasis = tx.quantity * avgUnitCost;
+                const proceeds = (tx.quantity * tx.price) - (tx.fee || 0);
                 const realizedGain = proceeds - costBasis;
-
-                const holdingMs = tx.timestamp.getTime() - oldestBuy.date.getTime();
+                const holdingMs = tx.timestamp.getTime() - pool.firstBuyDate.getTime();
                 const term = holdingMs > 365 * 24 * 60 * 60 * 1000 ? "LONG" : "SHORT";
 
-                // Only record the event if it falls within the target year (if specified)
                 const sellYear = tx.timestamp.getFullYear();
                 if (!targetYear || sellYear === targetYear) {
                     taxEvents.push({
                         asset: coin,
                         sellDate: tx.timestamp.toISOString(),
-                        buyDate: oldestBuy.date.toISOString(),
+                        buyDate: pool.firstBuyDate.toISOString(),
+                        quantity: tx.quantity,
+                        proceeds,
+                        costBasis,
+                        realizedGain,
+                        term,
+                    });
+                }
+
+                pool.quantity -= tx.quantity;
+                pool.totalCostBasis -= costBasis;
+                if (pool.quantity <= 0.00000001) {
+                    pool.quantity = 0;
+                    pool.totalCostBasis = 0;
+                }
+                continue;
+            }
+
+            let remainingToSell = tx.quantity;
+            const currentSellFee = tx.fee || 0;
+            const buyQueue = holdings[coin];
+
+            while (remainingToSell > 0 && buyQueue.length > 0) {
+                const lotIndex = method === "LIFO" ? buyQueue.length - 1 : 0;
+                const lot = buyQueue[lotIndex];
+                const amountFromLot = Math.min(remainingToSell, lot.quantity);
+
+                const proportionOfBuy = amountFromLot / lot.quantity;
+                const proportionOfSell = amountFromLot / tx.quantity;
+
+                const chunkBuyFee = lot.fee * proportionOfBuy;
+                const chunkSellFee = currentSellFee * proportionOfSell;
+
+                const costBasis = (amountFromLot * lot.price) + chunkBuyFee;
+                const proceeds = (amountFromLot * tx.price) - chunkSellFee;
+                const realizedGain = proceeds - costBasis;
+
+                const holdingMs = tx.timestamp.getTime() - lot.date.getTime();
+                const term = holdingMs > 365 * 24 * 60 * 60 * 1000 ? "LONG" : "SHORT";
+
+                const sellYear = tx.timestamp.getFullYear();
+                if (!targetYear || sellYear === targetYear) {
+                    taxEvents.push({
+                        asset: coin,
+                        sellDate: tx.timestamp.toISOString(),
+                        buyDate: lot.date.toISOString(),
                         quantity: amountFromLot,
                         proceeds,
                         costBasis,
@@ -77,14 +135,16 @@ export const generateTaxReport = async (userId: string, targetYear?: number): Pr
                     });
                 }
 
-                // Update the lot and remaining to sell
-                oldestBuy.quantity -= amountFromLot;
-                oldestBuy.fee -= chunkBuyFee;
+                lot.quantity -= amountFromLot;
+                lot.fee -= chunkBuyFee;
                 remainingToSell -= amountFromLot;
 
-                // Remove the lot if fully depleted
-                if (oldestBuy.quantity <= 0.00000001) { // Floating point precision safeguard
-                    buyQueue.shift();
+                if (lot.quantity <= 0.00000001) {
+                    if (method === "LIFO") {
+                        buyQueue.pop();
+                    } else {
+                        buyQueue.shift();
+                    }
                 }
             }
 
@@ -100,8 +160,8 @@ export const generateTaxReport = async (userId: string, targetYear?: number): Pr
     let totalShortTerm = 0;
     let totalLongTerm = 0;
 
-    // Generate CSV
-    let csv = "Asset,Sell Date,Buy Date,Quantity,Proceeds (USD),Cost Basis (USD),Gain/Loss (USD),Term\n";
+    let csv = `Method: ${method}\n`;
+    csv += "Asset,Sell Date,Buy Date,Quantity,Proceeds (USD),Cost Basis (USD),Gain/Loss (USD),Term\n";
     for (const event of taxEvents) {
         totalProceeds += event.proceeds;
         totalCostBasis += event.costBasis;

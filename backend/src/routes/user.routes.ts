@@ -7,7 +7,9 @@ import {
     verifyEmailChangeController,
     revertEmailChangeController,
     initiateAccountDeletionController,
-    deleteAccountController
+    deleteAccountController,
+    getShareConfigController,
+    updateShareConfigController,
 } from "../controllers/user.controller";
 import { protect } from "../middleware/auth.middleware";
 import { otpRateLimiter } from "../middleware/rateLimit.middleware";
@@ -31,5 +33,9 @@ router.put("/email/verify", protect, otpRateLimiter, verifyEmailChangeController
 // Account Deletion Flow
 router.post("/delete/initiate", protect, otpRateLimiter, initiateAccountDeletionController);
 router.delete("/", protect, otpRateLimiter, deleteAccountController);
+
+// Public Share Configuration
+router.get("/share", protect, getShareConfigController);
+router.patch("/share", protect, updateShareConfigController);
 
 export default router;

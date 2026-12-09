@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import toast from "react-hot-toast";
+import type { RootState } from "../app/store";
 import {
     useAddAlertMutation,
     useGetCoinChartQuery,
@@ -29,6 +30,7 @@ const CoinDetailDrawer = ({
     onClose: () => void;
 }) => {
     const dispatch = useDispatch();
+    const activePortfolioId = useSelector((state: RootState) => state.portfolio.activePortfolioId);
     const [days, setDays] = useState<number>(7);
     const [showAlertForm, setShowAlertForm] = useState(false);
     const [alertDirection, setAlertDirection] = useState<"ABOVE" | "BELOW">("ABOVE");
@@ -39,7 +41,7 @@ const CoinDetailDrawer = ({
         { coinId: coinId ?? "", days },
         { skip: !coinId }
     );
-    const { data: statsData } = useGetPortfolioStatsQuery(undefined, { skip: !coinId });
+    const { data: statsData } = useGetPortfolioStatsQuery(activePortfolioId, { skip: !coinId });
     const [addAlert, { isLoading: isCreatingAlert }] = useAddAlertMutation();
 
     const { formatMoney } = useCurrency();
