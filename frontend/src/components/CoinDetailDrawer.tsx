@@ -350,8 +350,8 @@ const CoinDetailDrawer = ({
                                             <AreaChart data={chartData.prices} margin={{ top: 5, right: 0, left: -12, bottom: 0 }}>
                                                 <defs>
                                                     <linearGradient id="drawerColorPrice" x1="0" y1="0" x2="0" y2="1">
-                                                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.3} />
-                                                        <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
+                                                        <stop offset="5%" stopColor="#2962ff" stopOpacity={0.28} />
+                                                        <stop offset="95%" stopColor="#2962ff" stopOpacity={0} />
                                                     </linearGradient>
                                                 </defs>
                                                 <XAxis
@@ -384,7 +384,7 @@ const CoinDetailDrawer = ({
                                                 <Area
                                                     type="monotone"
                                                     dataKey="price"
-                                                    stroke="#4f46e5"
+                                                    stroke="#2962ff"
                                                     fillOpacity={1}
                                                     fill="url(#drawerColorPrice)"
                                                     strokeWidth={2}

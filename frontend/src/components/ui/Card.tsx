@@ -9,9 +9,9 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 
 const elevationClasses: Record<CardElevation, string> = {
   raised:
-    "bg-surface-secondary border border-border-primary rounded-md shadow-[var(--shadow-raised)]",
+    "bg-surface-secondary border border-border-primary rounded-lg shadow-[var(--shadow-raised)]",
   elevated:
-    "bg-surface-secondary border border-border-primary rounded-md shadow-[var(--shadow-elevated)]",
+    "bg-surface-secondary border border-border-primary rounded-lg shadow-[var(--shadow-elevated)]",
 };
 
 export const Card = ({

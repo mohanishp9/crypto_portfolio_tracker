@@ -15,7 +15,7 @@ import {
 import { useGetPublicPortfolioQuery } from "../services/portfolioApi";
 import { useCurrency } from "../context/CurrencyContext";
 
-const COLORS = ["#10b981", "#06b6d4", "#4f46e5", "#8b5cf6", "#f43f5e"];
+const COLORS = ["#2962ff", "#089981", "#5b9cf6", "#faa005", "#f23645"];
 
 const SharedPortfolio = () => {
     const { shareId = "" } = useParams<{ shareId: string }>();
@@ -154,10 +154,10 @@ const SharedPortfolio = () => {
                             {chartData.length > 0 ? (
                                 <ResponsiveContainer width="100%" height="100%">
                                     <AreaChart data={chartData}>
-                                        <CartesianGrid stroke="#27272a" strokeDasharray="3 3" vertical={false} />
-                                        <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#71717a" }} axisLine={false} tickLine={false} />
+                                        <CartesianGrid stroke="var(--border-primary)" strokeDasharray="3 3" vertical={false} />
+                                        <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--text-tertiary)" }} axisLine={false} tickLine={false} />
                                         <YAxis
-                                            tick={{ fontSize: 11, fill: "#71717a" }}
+                                            tick={{ fontSize: 11, fill: "var(--text-tertiary)" }}
                                             axisLine={false}
                                             tickLine={false}
                                             tickFormatter={(v) =>
@@ -172,8 +172,8 @@ const SharedPortfolio = () => {
                                         <Area
                                             type="monotone"
                                             dataKey={data.hideBalances ? "returnPct" : "currentValue"}
-                                            stroke="#4f46e5"
-                                            fill="#4f46e5"
+                                            stroke="#2962ff"
+                                            fill="#2962ff"
                                             fillOpacity={0.15}
                                             strokeWidth={2}
                                         />

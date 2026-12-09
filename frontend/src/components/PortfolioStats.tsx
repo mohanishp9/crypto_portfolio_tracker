@@ -23,6 +23,7 @@ import { SortableDashboardWidget } from "./SortableDashboardWidget";
 interface PortfolioStatsProps {
     statsData?: PortfolioStatsResponse;
     isLoading?: boolean;
+    variant?: "overview" | "insights";
 }
 
 const accentFor = (value: number) => (value < 0 ? "text-negative" : "text-positive");
@@ -39,13 +40,11 @@ const MetricCard = ({
     accentClass?: string;
 }) => (
     <div className="p-5 bg-surface-secondary border border-border-primary rounded-sm flex flex-col justify-center group hover:bg-surface-tertiary transition-colors duration-300 h-full">
-        <h3 className="text-xs font-medium text-text-tertiary mb-3">
-            {label}
-        </h3>
-        <p className={`font-mono text-3xl font-semibold tracking-tight ${accentClass ?? "text-text-primary"}`}>
+        <h3 className="text-xs font-medium text-text-tertiary mb-2.5">{label}</h3>
+        <p className={`font-mono text-2xl sm:text-3xl font-semibold tracking-tight ${accentClass ?? "text-text-primary"}`}>
             {value}
         </p>
-        <span className="mt-3 block text-xs text-text-tertiary group-hover:text-text-secondary transition-colors">
+        <span className="mt-2.5 block text-xs text-text-tertiary group-hover:text-text-secondary transition-colors truncate" title={caption}>
             {caption}
         </span>
     </div>
@@ -61,46 +60,40 @@ const InsightCard = ({
     value: string;
 }) => (
     <div className="p-5 bg-surface-secondary border border-border-primary rounded-sm h-full">
-        <p className="text-xs font-medium text-text-tertiary mb-4">{title}</p>
-        <div className="font-semibold text-xl text-text-primary">
+        <p className="text-xs font-medium text-text-tertiary mb-3">{title}</p>
+        <div className="font-semibold text-lg text-text-primary">
             {holding?.coinName ?? "Waiting for data"}
         </div>
-        <div className="text-xs text-text-tertiary font-mono mt-1">
+        <div className="text-xs text-text-tertiary font-mono mt-0.5 uppercase">
             {holding?.coinSymbol ?? "N/A"}
         </div>
-        <div className="text-sm text-text-secondary mt-4 font-medium">{value}</div>
+        <div className="text-sm text-text-secondary mt-3 font-medium">{value}</div>
     </div>
 );
 
-const DEFAULT_STATS_ORDER = [
-    "totalValue",
-    "totalInvestment",
-    "netProfitLoss",
-    "unrealizedPnL",
-    "realizedPnL",
-    "totalROI",
-    "largestHolding",
-    "bestPerformer",
-    "watchConcentration"
-];
+const DEFAULT_OVERVIEW_ORDER = ["totalValue", "totalInvestment", "netProfitLoss", "totalROI"];
 
-const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
-    const [statsOrder, setStatsOrder] = useState<string[]>(DEFAULT_STATS_ORDER);
+const PortfolioStats = ({ statsData, isLoading, variant = "overview" }: PortfolioStatsProps) => {
     const { formatMoney } = useCurrency();
     const { maskValue } = usePrivacy();
 
-    useEffect(() => {
-        const saved = localStorage.getItem("stats_layout");
-        if (saved) {
-            try {
+    const [statsOrder, setStatsOrder] = useState<string[]>(() => {
+        try {
+            const saved = localStorage.getItem("stats_overview_layout");
+            if (saved) {
                 const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed) && parsed.length === DEFAULT_STATS_ORDER.length) {
-                    setStatsOrder(parsed);
+                if (Array.isArray(parsed) && parsed.length === DEFAULT_OVERVIEW_ORDER.length) {
+                    return parsed;
                 }
-            } catch (e) {}
+            }
+        } catch {
+            // Ignore parse errors
         }
+        return DEFAULT_OVERVIEW_ORDER;
+    });
 
-        const onReset = () => setStatsOrder(DEFAULT_STATS_ORDER);
+    useEffect(() => {
+        const onReset = () => setStatsOrder(DEFAULT_OVERVIEW_ORDER);
         window.addEventListener("cyphersight:reset-layout", onReset);
         return () => window.removeEventListener("cyphersight:reset-layout", onReset);
     }, []);
@@ -117,30 +110,71 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
                 const oldIndex = items.indexOf(String(active.id));
                 const newIndex = items.indexOf(String(over.id));
                 const newOrder = arrayMove(items, oldIndex, newIndex);
-                localStorage.setItem("stats_layout", JSON.stringify(newOrder));
+                try {
+                    localStorage.setItem("stats_overview_layout", JSON.stringify(newOrder));
+                } catch {
+                    // Ignore storage error
+                }
                 return newOrder;
             });
         }
     };
 
-    if (isLoading) {
+    if (variant === "insights") {
+        if (isLoading) {
+            return (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <InsightCardSkeleton />
+                    <InsightCardSkeleton />
+                    <InsightCardSkeleton />
+                </div>
+            );
+        }
+
+        const insights = statsData?.insights;
         return (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
-                <CardSkeleton />
-                <CardSkeleton />
-                <CardSkeleton />
-                <CardSkeleton />
-                <CardSkeleton />
-                <CardSkeleton />
-                <InsightCardSkeleton />
-                <InsightCardSkeleton />
-                <InsightCardSkeleton />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <InsightCard
+                    title="Largest Holding"
+                    holding={insights?.largestHolding}
+                    value={
+                        insights?.largestHolding
+                            ? `${insights.largestHolding.allocationPercent.toFixed(1)}% of portfolio`
+                            : "Your biggest position will show here."
+                    }
+                />
+                <InsightCard
+                    title="Best Performer"
+                    holding={insights?.bestPerformer}
+                    value={
+                        insights?.bestPerformer
+                            ? `${insights.bestPerformer.totalReturn >= 0 ? "+" : ""}${insights.bestPerformer.totalReturn.toFixed(2)}% total return`
+                            : "Your strongest winner will show here."
+                    }
+                />
+                <InsightCard
+                    title="Watch Concentration"
+                    holding={insights?.worstPerformer}
+                    value={`Top holding dominance ${insights?.topHoldingDominance?.toFixed(1) ?? "0.0"}%`}
+                />
             </div>
         );
     }
 
-    const insights = statsData?.insights;
+    if (isLoading) {
+        return (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+                <CardSkeleton />
+                <CardSkeleton />
+                <CardSkeleton />
+                <CardSkeleton />
+            </div>
+        );
+    }
+
     const profitLoss = statsData?.profitLoss ?? 0;
+    const unrealizedStr = maskValue(formatMoney(statsData?.unrealizedProfit ?? 0, { signed: true }));
+    const realizedStr = maskValue(formatMoney(statsData?.realizedProfit ?? 0, { signed: true }));
 
     const renderWidget = (id: string) => {
         switch (id) {
@@ -150,7 +184,7 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
                         <MetricCard
                             label="Total Value"
                             value={maskValue(formatMoney(statsData?.currentValue ?? 0))}
-                            caption="Portfolio worth"
+                            caption="Current portfolio worth"
                         />
                     </SortableDashboardWidget>
                 );
@@ -170,30 +204,8 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
                         <MetricCard
                             label="Net Profit / Loss"
                             value={maskValue(formatMoney(profitLoss, { signed: true }))}
-                            caption="Total performance"
+                            caption={`Unrealized ${unrealizedStr} · Realized ${realizedStr}`}
                             accentClass={accentFor(profitLoss)}
-                        />
-                    </SortableDashboardWidget>
-                );
-            case "unrealizedPnL":
-                return (
-                    <SortableDashboardWidget key="unrealizedPnL" id="unrealizedPnL">
-                        <MetricCard
-                            label="Unrealized PnL"
-                            value={maskValue(formatMoney(statsData?.unrealizedProfit ?? 0, { signed: true }))}
-                            caption="Paper gains / losses"
-                            accentClass={accentFor(statsData?.unrealizedProfit ?? 0)}
-                        />
-                    </SortableDashboardWidget>
-                );
-            case "realizedPnL":
-                return (
-                    <SortableDashboardWidget key="realizedPnL" id="realizedPnL">
-                        <MetricCard
-                            label="Realized PnL"
-                            value={maskValue(formatMoney(statsData?.realizedProfit ?? 0, { signed: true }))}
-                            caption="Locked-in gains / losses"
-                            accentClass={accentFor(statsData?.realizedProfit ?? 0)}
                         />
                     </SortableDashboardWidget>
                 );
@@ -203,38 +215,8 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
                         <MetricCard
                             label="Total ROI"
                             value={`${(statsData?.profitPercentage ?? 0) >= 0 ? "+" : ""}${(statsData?.profitPercentage ?? 0).toFixed(2)}%`}
-                            caption="Since inception"
+                            caption="Return since inception"
                             accentClass={accentFor(statsData?.profitPercentage ?? 0)}
-                        />
-                    </SortableDashboardWidget>
-                );
-            case "largestHolding":
-                return (
-                    <SortableDashboardWidget key="largestHolding" id="largestHolding">
-                        <InsightCard
-                            title="Largest Holding"
-                            holding={insights?.largestHolding}
-                            value={insights?.largestHolding ? `${insights.largestHolding.allocationPercent.toFixed(1)}% of portfolio` : "Your biggest position will show here."}
-                        />
-                    </SortableDashboardWidget>
-                );
-            case "bestPerformer":
-                return (
-                    <SortableDashboardWidget key="bestPerformer" id="bestPerformer">
-                        <InsightCard
-                            title="Best Performer"
-                            holding={insights?.bestPerformer}
-                            value={insights?.bestPerformer ? `${insights.bestPerformer.totalReturn >= 0 ? "+" : ""}${insights.bestPerformer.totalReturn.toFixed(2)}% total return` : "Your strongest winner will show here."}
-                        />
-                    </SortableDashboardWidget>
-                );
-            case "watchConcentration":
-                return (
-                    <SortableDashboardWidget key="watchConcentration" id="watchConcentration">
-                        <InsightCard
-                            title="Watch Concentration"
-                            holding={insights?.worstPerformer}
-                            value={`Top holding dominance ${insights?.topHoldingDominance?.toFixed(1) ?? "0.0"}%`}
                         />
                     </SortableDashboardWidget>
                 );
@@ -250,7 +232,7 @@ const PortfolioStats = ({ statsData, isLoading }: PortfolioStatsProps) => {
             onDragEnd={handleDragEnd}
         >
             <SortableContext items={statsOrder} strategy={rectSortingStrategy}>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
                     {statsOrder.map((id) => renderWidget(id))}
                 </div>
             </SortableContext>

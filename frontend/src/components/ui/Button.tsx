@@ -11,16 +11,16 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-accent text-white border border-transparent hover:bg-accent-hover hover:-translate-y-px hover:shadow-[0_2px_8px_rgba(66,99,235,0.25)] active:translate-y-0 active:shadow-none",
+    "bg-text-primary text-surface-primary border border-transparent hover:bg-text-secondary dark:bg-accent dark:text-white dark:hover:bg-accent-hover",
   secondary:
-    "bg-transparent text-accent border border-accent/25 hover:bg-accent-subtle hover:border-accent/40",
+    "bg-transparent text-text-primary border border-border-secondary hover:bg-surface-tertiary",
   ghost:
     "bg-transparent text-text-secondary border border-transparent hover:text-text-primary hover:bg-surface-tertiary",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: "px-3 py-1.5 text-xs rounded-sm gap-1.5",
-  md: "px-4 py-2 text-sm rounded-sm gap-2",
+  sm: "px-3 py-1.5 text-xs rounded-md gap-1.5",
+  md: "px-4 py-2 text-sm rounded-md gap-2",
 };
 
 export const Button = ({

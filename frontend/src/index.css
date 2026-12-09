@@ -1,69 +1,69 @@
 @import "tailwindcss";
 
-/* ── Design Tokens: Light Mode (default) ─────────────────────── */
+/* ── Design Tokens: TradingView Light Mode (default) ─────────── */
 :root {
   /* Surfaces */
   --surface-primary: #ffffff;
-  --surface-secondary: #f8f9fa;
-  --surface-tertiary: #f1f3f5;
+  --surface-secondary: #f2f2f2;
+  --surface-tertiary: #ebebeb;
 
   /* Borders */
-  --border-primary: #e9ecef;
-  --border-secondary: #dee2e6;
+  --border-primary: #dbdbdb;
+  --border-secondary: #c7c7c7;
 
   /* Text */
-  --text-primary: #1a1a2e;
-  --text-secondary: #495057;
-  --text-tertiary: #868e96;
+  --text-primary: #0f0f0f;
+  --text-secondary: #2e2e2e;
+  --text-tertiary: #707070;
 
-  /* Accent — trust blue */
-  --accent: #4263eb;
-  --accent-hover: #3b5bdb;
-  --accent-subtle: #edf2ff;
+  /* Accent — TradingView Action Blue */
+  --accent: #2962ff;
+  --accent-hover: #1e53e5;
+  --accent-subtle: #edf3ff;
 
   /* Semantic */
-  --positive: #2b8a3e;
-  --positive-subtle: #ebfbee;
-  --negative: #c92a2a;
-  --negative-subtle: #fff5f5;
-  --warning: #f08c00;
-  --warning-subtle: #fff9f0;
-  --info: #1c7ed6;
+  --positive: #089981;
+  --positive-subtle: #e6f5f2;
+  --negative: #f23645;
+  --negative-subtle: #feecef;
+  --warning: #f59e0b;
+  --warning-subtle: #fef7e6;
+  --info: #5b9cf6;
 
-  /* Shadows */
-  --shadow-raised: 0 1px 3px rgba(0, 0, 0, 0.04);
-  --shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.06);
+  /* Shadows — TradingView light mode uses borders & surface shifts only */
+  --shadow-raised: none;
+  --shadow-elevated: none;
 
   color-scheme: light;
 }
 
-/* ── Design Tokens: Dark Mode ─────────────────────────────────── */
+/* ── Design Tokens: TradingView Dark Mode ────────────────────── */
 .dark {
-  --surface-primary: #0f1117;
-  --surface-secondary: #1a1d27;
-  --surface-tertiary: #242836;
+  --surface-primary: #000000;
+  --surface-secondary: #0f0f0f;
+  --surface-tertiary: #2e2e2e;
 
-  --border-primary: #2a2e3a;
-  --border-secondary: #363b48;
+  --border-primary: #2e2e2e;
+  --border-secondary: #4a4a4a;
 
-  --text-primary: #e6e8ed;
-  --text-secondary: #9da3b0;
-  --text-tertiary: #5f6675;
+  --text-primary: #ffffff;
+  --text-secondary: #dbdbdb;
+  --text-tertiary: #8c8c8c;
 
-  --accent: #5c7cfa;
-  --accent-hover: #748ffc;
-  --accent-subtle: #1c2135;
+  --accent: #2962ff;
+  --accent-hover: #5b9cf6;
+  --accent-subtle: #14223d;
 
-  --positive: #40c057;
-  --positive-subtle: #1a2d1f;
-  --negative: #ff6b6b;
-  --negative-subtle: #2d1a1a;
+  --positive: #089981;
+  --positive-subtle: #0c2621;
+  --negative: #f23645;
+  --negative-subtle: #2c1116;
   --warning: #faa005;
-  --warning-subtle: #2d2418;
-  --info: #339af0;
+  --warning-subtle: #2b210d;
+  --info: #5b9cf6;
 
-  --shadow-raised: 0 1px 3px rgba(0, 0, 0, 0.2);
-  --shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-raised: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.5);
 
   color-scheme: dark;
 }

@@ -19,7 +19,7 @@ import { Toaster } from 'react-hot-toast';
 function App() {
   return (
     <AuthLoader>
-      <Toaster position="top-right" toastOptions={{ style: { background: '#18181b', color: '#fafafa', border: '1px solid #27272a' } }} />
+      <Toaster position="top-right" toastOptions={{ style: { background: '#0f0f0f', color: '#ffffff', border: '1px solid #2e2e2e' } }} />
       <CommandPalette />
       <Routes>
         <Route path="/" element={<LandingPage />} />
